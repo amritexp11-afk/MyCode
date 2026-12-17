@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MyCode Studio - Projects</title>
+    <style>
+        :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #07111d; color: #e6f3ff; }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 15% 0, #123550, transparent 38%), #07111d; }
+        header { padding: 28px clamp(20px, 6vw, 80px); border-bottom: 1px solid #263d52; display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+        h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
+        p { color: #a9bfd3; }
+        main { width: min(1100px, 90vw); margin: 40px auto; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
+        .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+        .card { min-height: 170px; padding: 20px; border: 1px solid #29445e; border-radius: 14px; background: linear-gradient(145deg, #10243a, #0b1725); box-shadow: 0 14px 34px #0005; display: flex; flex-direction: column; }
+        .card h2 { margin: 0 0 8px; overflow-wrap: anywhere; }
+        .card p { font-size: 13px; margin: 0 0 18px; }
+        .actions { display: flex; gap: 8px; margin-top: auto; }
+        button { cursor: pointer; border: 1px solid #3b668a; color: white; border-radius: 8px; padding: 9px 13px; background: #15334d; }
+        button:hover { background: #1d4b70; }
+        button.primary { background: #1673a8; border-color: #45bafa; }
+        button.danger { border-color: #78414b; background: #3b2029; }
+        .empty { color: #99aec3; padding: 30px; border: 1px dashed #38516a; border-radius: 12px; text-align: center; }
+        .note { margin-top: 24px; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <header>
+        <div><h1>MyCode 3D Studio</h1><p>Choose a project or start a new world.</p></div>
+        <button class="primary" id="new-project">＋ New project</button>
+	
+    </header>
+    <main>
+        <div class="toolbar"><h2>Projects</h2><a href="home.html">home</a><span id="save-note">Projects are saved in this browser.</span></div>
+        <section id="project-list" class="projects" aria-live="polite"></section>
+        <p class="note">Autosaved projects stay in this browser on this computer. Use “Save to File” in the editor to export a portable copy.</p>
+    </main>
+    <script>
+        const storageKey = 'myscript2_3d_projects';
+        const editorUrl = '3DGame-Maker.html';
+
+        function readProjects() {
+            try {
+                const projects = JSON.parse(localStorage.getItem(storageKey) || '[]');
+                return Array.isArray(projects) ? projects : [];
+            } catch (error) {
+                document.getElementById('save-note').textContent = `Could not read projects: ${error.message}`;
+                return [];
+            }
+        }
+
+        function writeProjects(projects) {
+            localStorage.setItem(storageKey, JSON.stringify(projects));
+        }
+
+        function openProject(id) {
+            location.href = `${editorUrl}?project=${encodeURIComponent(id)}`;
+        }
+
+        function createStarterAvatar() {
+            const bodyParts = [
+                { code: 'HD', name: 'Avatar_Head', position: { X: 0, Y: -0.55, Z: 0 }, size: { X: 0.65, Y: 0.65, Z: 0.65 }, color: '#FFD18A' },
+                { code: 'RA', name: 'Avatar_RightArm', position: { X: 0.78, Y: -1.35, Z: 0 }, size: { X: 0.35, Y: 1, Z: 0.4 }, color: '#4DA3FF' },
+                { code: 'LA', name: 'Avatar_LeftArm', position: { X: -0.78, Y: -1.35, Z: 0 }, size: { X: 0.35, Y: 1, Z: 0.4 }, color: '#4DA3FF' },
+                { code: 'BD', name: 'Avatar_Body', position: { X: 0, Y: -1.4, Z: 0 }, size: { X: 0.8, Y: 1.2, Z: 0.45 }, color: '#3C75C5' },
+                { code: 'LL', name: 'Avatar_LeftLeg', position: { X: -0.22, Y: -2.55, Z: 0 }, size: { X: 0.36, Y: 1.1, Z: 0.42 }, color: '#36404D' },
+                { code: 'RL', name: 'Avatar_RightLeg', position: { X: 0.22, Y: -2.55, Z: 0 }, size: { X: 0.36, Y: 1.1, Z: 0.42 }, color: '#36404D' }
+            ];
+            return {
+                items: bodyParts.map(part => ({
+                    type: 'Block',
+                    properties: {
+                        Name: part.name,
+                        Position: part.position,
+                        Rotation: { X: 0, Y: 0, Z: 0 },
+                        Size: part.size,
+                        Mass: 0,
+                        Friction: 0,
+                        Color: part.color,
+                        Opacity: 1,
+                        Transparent: false,
+                        Enabled: true
+                    }
+                })),
+                avatarAssignments: Object.fromEntries(bodyParts.map(part => [part.code, part.name])),
+                avatarAnimation: 'AKFs.keyframe = {RA: {Rot: {X-25,Y,Z}_{X+25,Y,Z}_500}, LA: {Rot: {X+25,Y,Z}_{X-25,Y,Z}_500}, RL: {Rot: {X+18,Y,Z}_{X-18,Y,Z}_500}, LL: {Rot: {X-18,Y,Z}_{X+18,Y,Z}_500}};',
+                avatarEmotes: [
+                    { name: 'Wave', code: 'AKFs.keyframe = {RA: {Rot: {X,Y,Z}_{X,Y,Z+100}_700}};' },
+                    { name: 'Cheer', code: 'AKFs.keyframe = {RA: {Rot: {X,Y,Z}_{X,Y,Z+85}_650}, LA: {Rot: {X,Y,Z}_{X,Y,Z-85}_650}};' },
+                    { name: 'Dance', code: 'AKFs.keyframe = {RA: {Rot: {X,Y,Z}_{X,Y,Z+45}_400}, LA: {Rot: {X,Y,Z}_{X,Y,Z-45}_400}, RL: {Rot: {X,Y,Z}_{X,Y+30,Z}_400}, LL: {Rot: {X,Y,Z}_{X,Y-30,Z}_400}};' }
+                ]
+            };
+        }
+
+        function renderProjects() {
+            const list = document.getElementById('project-list');
+            list.replaceChildren();
+            const projects = readProjects().sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+            if (!projects.length) {
+                const empty = document.createElement('div');
+                empty.className = 'empty';
+                empty.textContent = 'No projects yet. Create one to begin.';
+                list.appendChild(empty);
+                return;
+            }
+
+            projects.forEach(project => {
+                const card = document.createElement('article');
+                card.className = 'card';
+                const title = document.createElement('h2');
+                title.textContent = project.name || 'Untitled project';
+                const details = document.createElement('p');
+                const count = project.scene?.items?.length || 0;
+                details.textContent = `${count} object${count === 1 ? '' : 's'} · Updated ${project.updatedAt ? new Date(project.updatedAt).toLocaleString() : 'just now'}`;
+                const actions = document.createElement('div');
+                actions.className = 'actions';
+                const open = document.createElement('button');
+                open.className = 'primary';
+                open.textContent = 'Open';
+                open.onclick = () => openProject(project.id);
+                const rename = document.createElement('button');
+                rename.textContent = 'Rename';
+                rename.onclick = () => {
+                    const name = prompt('Project name', project.name || '');
+                    if (!name?.trim()) return;
+                    project.name = name.trim().slice(0, 60);
+                    project.updatedAt = new Date().toISOString();
+                    writeProjects(projects);
+                    renderProjects();
+                };
+                const remove = document.createElement('button');
+                remove.className = 'danger';
+                remove.textContent = 'Delete';
+                remove.onclick = () => {
+                    if (!confirm(`Delete "${project.name}"? This cannot be undone.`)) return;
+                    writeProjects(projects.filter(item => item.id !== project.id));
+                    renderProjects();
+                };
+                actions.append(open, rename, remove);
+                card.append(title, details, actions);
+                list.appendChild(card);
+            });
+        }
+
+        document.getElementById('new-project').addEventListener('click', () => {
+            const name = prompt('New project name', 'My 3D World');
+            if (!name?.trim()) return;
+            const projects = readProjects();
+            const id = crypto.randomUUID ? crypto.randomUUID() : `project-${Date.now()}`;
+            const starterAvatar = createStarterAvatar();
+            projects.push({
+                id,
+                name: name.trim().slice(0, 60),
+                updatedAt: new Date().toISOString(),
+                scene: {
+                    version: 1,
+                    ...starterAvatar,
+                    scripts: [],
+                    guiHtml: '<div class="panel">Hello from editor</div>',
+                    guiEnabled: true
+                }
+            });
+            try {
+                writeProjects(projects);
+                openProject(id);
+            } catch (error) {
+                document.getElementById('save-note').textContent = `Could not create project: ${error.message}`;
+            }
+        });
+
+        renderProjects();
+    </script>
+</body>
+</html>

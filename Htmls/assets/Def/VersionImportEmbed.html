@@ -1,0 +1,55 @@
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    font-family: 'Courier New', Courier, monospace;
+  }
+  #Container12VerEmbed {
+    display: inline-block;
+  }
+  #version {
+    display: inline-block;
+    white-space: nowrap;
+    font-size: var(--maxSpace, 12px);
+    margin: 0;
+    padding: 2px;
+    color: black;
+    -webkit-text-stroke: 2px rgb(255, 255, 255);
+    paint-order: stroke fill;
+  }
+</style>
+
+<div id="Container12VerEmbed">
+  <p id="version"></p>
+  <script src="Types/Unkown.js"></script>
+  <script src="Texts/Version.js"></script>
+  <script>
+    const versionEl = document.getElementById('version');
+    const unknownData = window.UNKNOWN_DATA || window.UNKOWN_DATA;
+    const unknownMessage = (unknownData && unknownData.Value) || "";
+
+    const versionData = window.VERSION_DATA;
+    const versionObj = versionData && (versionData.Version || versionData);
+
+    if (versionObj && versionObj.Value !== undefined) {
+      const version = versionObj.Value;
+      const dev = versionObj.DevValue || "";
+      versionEl.textContent = `Version: ${version}${dev}`;
+    } else {
+      versionEl.textContent = unknownMessage;
+    }
+
+    function sendSize() {
+      const rect = versionEl.getBoundingClientRect();
+      window.parent.postMessage({
+        type: 'resizeVersionEmbed',
+        width: Math.ceil(rect.width),
+        height: Math.ceil(rect.height)
+      }, '*');
+    }
+
+    sendSize();
+    window.addEventListener('load', sendSize);
+  </script>
+</div>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>Subscriber Count | MyCode</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, "Segoe UI", sans-serif; background: #101827; color: #f4f7fb; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 20px; background: radial-gradient(ellipse at top, #234557, #101827 68%); }
+    main { width: min(100%, 480px); padding: 26px; border: 1px solid #304056; border-radius: 16px; background: #172438; box-shadow: 0 16px 40px #0004; }
+    a { color: #a1f0d2; }
+    h1 { margin: 0 0 8px; }
+    p { color: #a5b2c5; line-height: 1.5; }
+    label { display: block; margin-top: 18px; font-weight: 650; }
+    input { width: 100%; min-height: 44px; margin: 7px 0 10px; padding: 10px; border: 1px solid #465971; border-radius: 8px; color: #fff; background: #101827; font: inherit; }
+    button { min-height: 42px; padding: 9px 15px; border: 0; border-radius: 8px; color: #08291e; background: #78e2bd; font: inherit; font-weight: 750; cursor: pointer; }
+    button:hover { background: #a1f0d2; }
+    #result { min-height: 1.5em; margin: 15px 0; color: #f4f7fb; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Subscriber Count</h1>
+    <p>Enter your YouTube Data API key to check the configured channel. The key is used for this request only and is not saved.</p>
+    <form id="subscriber-form">
+      <label for="api-key">YouTube Data API key</label>
+      <input id="api-key" type="password" autocomplete="off" required>
+      <button type="submit">Load subscriber count</button>
+    </form>
+    <p id="result" role="status" aria-live="polite">Your API key is not stored.</p>
+    <a href="Home.html">Back to games</a>
+  </main>
+  <script>
+    const CHANNEL_ID = "UCytCbZQGflPmqTVXyf6BUOg";
+    const result = document.getElementById("result");
+
+    document.getElementById("subscriber-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const apiKey = document.getElementById("api-key").value.trim();
+      if (!apiKey) {
+        result.textContent = "Enter an API key to continue.";
+        return;
+      }
+
+      result.textContent = "Loading subscriber count…";
+      const url = new URL("https://www.googleapis.com/youtube/v3/channels");
+      url.searchParams.set("part", "statistics");
+      url.searchParams.set("id", CHANNEL_ID);
+      url.searchParams.set("key", apiKey);
+
+      try {
+        const response = await fetch(url);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error?.message || `Request failed (${response.status}).`);
+        const channel = data.items?.[0];
+        if (!channel) {
+          result.textContent = "No channel was found.";
+          return;
+        }
+        const count = channel.statistics?.subscriberCount;
+        result.textContent = count === undefined
+          ? "Subscriber statistics are hidden for this channel."
+          : `Subscriber count: ${Number(count).toLocaleString()}`;
+      } catch (error) {
+        result.textContent = `Could not load subscriber count: ${error.message}`;
+      }
+    });
+  </script>
+</body>
+</html>

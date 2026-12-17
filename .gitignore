@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+obj/
+bin/
+*.exe
+*.bak
+*.zip
+*.log
+_auto_update_status.txt
+STOP_AUTO_UPDATE.txt

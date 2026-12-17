@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<gadget>
+    <name>3D Game Gadget</name>
+    <version>1.0.0.0</version>
+    <author name="Dev"/>
+    <hosts>
+        <host name="sidebar">
+            <base type="HTML" src="index.html" />
+            <permissions>Full</permissions>
+            <defaultSize width="300" height="300" />
+        </host>
+</gadget>

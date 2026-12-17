@@ -1,0 +1,30 @@
+{
+  "project_info": {
+    "project_number": "741996465538",
+    "firebase_url": "https://mycode-i-default-rtdb.firebaseio.com",
+    "project_id": "mycode-i",
+    "storage_bucket": "mycode-i.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:741996465538:android:aae31f38e81533dc6f139b",
+        "android_client_info": {
+          "package_name": "mycode.mc"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD7DyjYpFT0TY9XuTZuTUyqggcQ-Tg3Z_w"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Topbar</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: sans-serif;
+            background: #2c3e50;
+            color: white;
+        }
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            height: 60px;
+            padding: 0 16px;
+            box-sizing: border-box;
+            background: linear-gradient(90deg, #34495e 0%, #2c3e50 100%);
+            box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+            -webkit-app-region: drag;
+        }
+        .topbar h1 {
+            margin: 0;
+            font-size: 1rem;
+        }
+        .topbar .actions,
+        .topbar .window-controls {
+            display: flex;
+            gap: 10px;
+        }
+        .topbar button {
+            border: 1px solid rgba(255,255,255,0.35);
+            background: transparent;
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.95rem;
+            -webkit-app-region: no-drag;
+        }
+        .window-controls button {
+            width: 36px;
+            padding: 8px 0;
+        }
+        .topbar {
+            -webkit-app-region: drag;
+        }
+        .topbar button:hover {
+            background: rgba(255,255,255,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="topbar">
+        <div>
+            <h1>MyCode Topbar</h1>
+            <div id="user-name" style="font-size:0.9rem; opacity:0.8; margin-top:4px;">Guest</div>
+        </div>
+        <div class="window-controls">
+            <button id="Minus" type="button" title="Minimize">-</button>
+            <button id="Square" type="button" title="Maximize">&#9633;</button>
+            <button id="Close" type="button" title="Close">x</button>
+        </div>
+        <div class="actions">
+            <button type="button" onclick="navigate('Home.html')">Home</button>
+            <button type="button" onclick="navigate('Html.html')">Play</button>
+            <button type="button" onclick="logout()">Logout</button>
+        </div>
+    </div>
+    <iframe id="cmdframe" style="display:none"></iframe>
+    <script>
+        function navigate(path) {
+            if (window.parent && window.parent.location) {
+                window.parent.location.href = path;
+            } else {
+                window.location.href = path;
+            }
+        }
+        function logout() {
+            if (window.parent && window.parent.localStorage) {
+                window.parent.localStorage.removeItem('session_token');
+                window.parent.localStorage.removeItem('current_user');
+                window.parent.location.href = 'Log-in.html';
+            } else {
+                window.location.href = 'Log-in.html';
+            }
+        }
+        function syncUserName() {
+            try {
+                const parentUrl = new URL(window.parent.location.href);
+                const name = parentUrl.searchParams.get('Name');
+                const nameElement = document.getElementById('user-name');
+                if (nameElement && name) {
+                    nameElement.textContent = `User: ${name}`;
+                }
+            } catch (error) {
+                // ignore if parent is not accessible
+            }
+        }
+        window.addEventListener('load', syncUserName);
+
+        function sendWindowCommand(command) {
+            const frame = document.getElementById('cmdframe');
+            frame.src = 'pycmd://' + command;
+        }
+        document.getElementById('Close').addEventListener('click', function() {
+            sendWindowCommand('Close');
+        });
+        document.getElementById('Minus').addEventListener('click', function() {
+            sendWindowCommand('Minimize');
+        });
+        document.getElementById('Square').addEventListener('click', function() {
+            sendWindowCommand('Maximize');
+        });
+    </script>
+</body>
+</html>

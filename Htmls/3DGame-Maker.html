@@ -1,0 +1,3065 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Game Maker, MyCode(Beta)</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+    <script src="../src/collision/ArrayCollisionMatrix.js"></script>
+    <script src="../assets/Scripts/character.js"></script>
+    <style>
+        :root {
+            --bg-main: #07111d;
+            --bg-dark: #0c1727;
+            --bg-panel: rgba(14, 25, 39, 0.9);
+            --bg-input: rgba(18, 31, 47, 0.9);
+            --border-color: rgba(148, 163, 184, 0.18);
+            --text-main: #cfe3ff;
+            --text-bright: #ffffff;
+            --accent-blue: #5cc8ff;
+            --accent-cyan: #6ee7f9;
+            --accent-purple: #8b5cf6;
+            --danger-red: #ff5c7a;
+            --bg-editor: #0b1320;
+            --shadow-soft: 0 18px 45px rgba(3, 7, 18, 0.45);
+            --shadow-glow: 0 0 0 1px rgba(92, 200, 255, 0.18), 0 0 22px rgba(92, 200, 255, 0.14);
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background:
+                radial-gradient(circle at top left, rgba(92, 200, 255, 0.14), transparent 25%),
+                radial-gradient(circle at top right, rgba(139, 92, 246, 0.2), transparent 30%),
+                linear-gradient(180deg, var(--bg-main) 0%, #0d1826 100%);
+            color: var(--text-main);
+            overflow: hidden;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #toast-container {
+            position: absolute;
+            bottom: 30px;
+            right: 20px;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .toast {
+            background: rgba(11, 19, 32, 0.95);
+            color: white;
+            padding: 12px 18px;
+            border-radius: 12px;
+            border: 1px solid rgba(92, 200, 255, 0.35);
+            box-shadow: var(--shadow-soft);
+            font-size: 12px;
+            animation: fadeIn 0.28s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateX(18px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        header {
+            background: linear-gradient(180deg, rgba(10, 18, 29, 0.96), rgba(12, 23, 39, 0.94));
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 8px 22px rgba(4, 8, 15, 0.25);
+            backdrop-filter: blur(10px);
+        }
+        .sys-menu {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 8px 18px;
+            font-size: 11px;
+            background: rgba(15, 23, 35, 0.85);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            flex-wrap: wrap;
+        }
+        .sys-menu .brand {
+            margin-right: auto;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            color: var(--accent-cyan);
+            font-size: 10px;
+        }
+        .sys-menu span {
+            cursor: pointer;
+            color: #dfeaf6;
+            padding: 6px 10px;
+            border-radius: 8px;
+            transition: 0.2s ease;
+            border: 1px solid transparent;
+        }
+        .sys-menu span:hover {
+            color: var(--text-bright);
+            background: rgba(92, 200, 255, 0.08);
+            border-color: rgba(92, 200, 255, 0.2);
+        }
+
+        .ribbon-tabs {
+            display: flex;
+            gap: 8px;
+            background: rgba(9, 17, 29, 0.8);
+            padding: 10px 12px 0;
+        }
+        .ribbon-tab {
+            padding: 9px 16px;
+            font-size: 12px;
+            cursor: pointer;
+            background: transparent;
+            border: 1px solid transparent;
+            color: var(--text-main);
+            border-radius: 10px 10px 0 0;
+            transition: all 0.2s ease;
+            font-weight: 600;
+        }
+        .ribbon-tab.active {
+            background: linear-gradient(180deg, rgba(21, 38, 57, 0.96), rgba(20, 31, 46, 0.96));
+            color: var(--text-bright);
+            border-color: rgba(92, 200, 255, 0.2);
+            box-shadow: inset 0 1px 0 rgba(92, 200, 255, 0.27);
+        }
+
+        .ribbon-toolbar {
+            display: none;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 16px 12px;
+            background: linear-gradient(180deg, rgba(18, 30, 44, 0.98), rgba(12, 20, 29, 0.94));
+            min-height: 60px;
+            border-top: 1px solid rgba(148, 163, 184, 0.12);
+            flex-wrap: wrap;
+        }
+        .ribbon-toolbar.active-view { display: flex; }
+        .tool-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-right: 1px solid rgba(148, 163, 184, 0.12);
+            padding-right: 12px;
+        }
+        .tool-group:last-child { border-right: none; }
+
+        button.studio-btn {
+            background: linear-gradient(180deg, rgba(24, 39, 59, 0.95), rgba(16, 25, 38, 0.95));
+            color: var(--text-bright);
+            border: 1px solid rgba(148, 163, 184, 0.24);
+            padding: 7px 12px;
+            font-size: 12px;
+            border-radius: 9px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+            transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+        }
+        button.studio-btn:hover {
+            transform: translateY(-1px);
+            background: linear-gradient(180deg, rgba(31, 52, 76, 0.95), rgba(18, 27, 39, 0.95));
+            border-color: rgba(92, 200, 255, 0.28);
+            box-shadow: var(--shadow-glow);
+        }
+        button.studio-btn.active-tool {
+            background: linear-gradient(180deg, rgba(30, 61, 92, 0.95), rgba(17, 33, 48, 0.95));
+            border-color: rgba(92, 200, 255, 0.55);
+        }
+        button.studio-btn.active-play {
+            background: linear-gradient(180deg, rgba(255, 92, 122, 0.95), rgba(169, 42, 63, 0.95));
+            border-color: rgba(255, 92, 122, 0.8);
+        }
+
+        .mode-switch {
+            display: inline-flex;
+            gap: 6px;
+            background: rgba(10, 16, 24, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 10px;
+            padding: 3px;
+        }
+        .mode-switch button {
+            padding: 6px 12px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #d7e6ff;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        .mode-switch button.active {
+            background: linear-gradient(180deg, rgba(92, 200, 255, 0.22), rgba(69, 122, 255, 0.16));
+            color: white;
+            box-shadow: inset 0 0 0 1px rgba(92,200,255,0.2);
+        }
+
+        .studio-body {
+            flex: 1;
+            display: flex;
+            position: relative;
+            overflow: hidden;
+            padding: 12px;
+            gap: 12px;
+            background: linear-gradient(180deg, rgba(4, 10, 17, 0.2), rgba(4, 10, 17, 0.45));
+        }
+        .panel {
+            background: linear-gradient(180deg, rgba(16, 25, 38, 0.96), rgba(10, 18, 29, 0.96));
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            z-index: 10;
+            border-radius: 16px;
+            box-shadow: var(--shadow-soft);
+            overflow: hidden;
+        }
+        #toolbox-left { width: 240px; border-left: none; }
+        #sidebar-right { width: 320px; border-right: none; }
+        .panel-header {
+            background: linear-gradient(180deg, rgba(20, 31, 45, 0.96), rgba(11, 19, 30, 0.96));
+            padding: 10px 12px;
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #d9ebff;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .panel-content { flex: 1; overflow-y: auto; padding: 10px; }
+
+        #viewport-container {
+            flex: 1;
+            position: relative;
+            background: radial-gradient(circle at 50% 30%, rgba(110, 231, 249, 0.18), transparent 20%), rgba(7, 12, 20, 0.92);
+            border: 1px solid rgba(148, 163, 184, 0.22);
+            border-radius: 20px;
+            box-shadow: inset 0 0 40px rgba(3, 7, 18, 0.55), var(--shadow-soft);
+            overflow: hidden;
+        }
+        #canvas3d {
+            width: 100%;
+            height: 100%;
+            display: block;
+            background: radial-gradient(circle at center, rgba(76, 123, 156, 0.12), rgba(5, 8, 15, 0.88));
+        }
+        #viewport-container { flex: 1; min-width: 0; min-height: 0; position: relative; }
+        #canvas3d { position: absolute; inset: 0; }
+        #canvas3d canvas { width: 100%; height: 100%; display: block; }
+        #project-save-status { color: #8bd5a5; min-width: 100px; }
+        body.simulation-running #toolbox-left,
+        body.simulation-running #sidebar-right { opacity: 0.55; pointer-events: none; }
+
+        #editor-container {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(180deg, rgba(6, 12, 20, 0.98), rgba(10, 18, 30, 1));
+            flex-direction: column;
+            z-index: 5;
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: inset 0 0 30px rgba(76, 164, 255, 0.08);
+        }
+        .editor-tabs {
+            display: flex;
+            background: rgba(17, 24, 32, 1);
+            border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+            height: 34px;
+            align-items: center;
+        }
+        .editor-tab {
+            padding: 0 15px;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            font-size: 12px;
+            color: #b4c5d7;
+            background: rgba(35, 42, 52, 0.9);
+            border-right: 1px solid rgba(148, 163, 184, 0.12);
+            cursor: pointer;
+        }
+        .editor-tab.active { background: rgba(11, 18, 28, 1); color: #fff; }
+        .editor-tab .close-tab { margin-left: 8px; color: #ff7a7a; font-weight: bold; }
+        .editor-textarea-wrapper { flex: 1; position: relative; display: flex; }
+        #script-textarea {
+            flex: 1;
+            background: transparent;
+            color: #dfeaf6;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 14px;
+            padding: 16px;
+            border: none;
+            outline: none;
+            resize: none;
+            line-height: 1.6;
+            tab-size: 4;
+        }
+
+        #autocomplete-menu {
+            display: none;
+            position: absolute;
+            background: rgba(15, 23, 34, 0.98);
+            border: 1px solid rgba(92, 200, 255, 0.2);
+            box-shadow: 0 22px 40px rgba(0,0,0,0.4);
+            z-index: 10000;
+            flex-direction: column;
+            min-width: 180px;
+            max-height: 220px;
+            overflow-y: auto;
+            border-radius: 10px;
+        }
+        .ac-item {
+            padding: 8px 10px;
+            font-family: 'Consolas', monospace;
+            font-size: 12px;
+            color: #dceafc;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+        }
+        .ac-item.active { background: rgba(92, 200, 255, 0.22); color: #ffffff; }
+
+        .explorer-list { list-style: none; }
+        .explorer-item {
+            padding: 7px 10px;
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: #dfeaf6;
+            border-radius: 8px;
+            margin: 2px 6px;
+            transition: 0.16s ease;
+        }
+        .explorer-item:hover { background: rgba(92, 200, 255, 0.08); }
+        .explorer-item.selected {
+            background: linear-gradient(90deg, rgba(92, 200, 255, 0.18), rgba(139, 92, 246, 0.1));
+            color: var(--text-bright);
+            box-shadow: inset 0 0 0 1px rgba(92, 200, 255, 0.18);
+        }
+
+        .property-grid { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .property-grid td {
+            padding: 6px 6px;
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            vertical-align: middle;
+            background: rgba(11, 18, 28, 0.35);
+        }
+        .property-grid td:first-child {
+            color: #b7c9df;
+            width: 40%;
+            background: rgba(18, 28, 39, 0.95);
+            padding-left: 8px;
+            font-weight: 600;
+        }
+        .property-grid input {
+            width: 100%;
+            background: rgba(18, 31, 47, 0.95);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            color: var(--text-bright);
+            padding: 6px 8px;
+            border-radius: 8px;
+        }
+        .vector3-row { display: flex; gap: 4px; }
+        .vector3-row input { flex: 1; min-width: 0; text-align: center; }
+
+        .panel-tabs {
+            display: flex;
+            gap: 6px;
+            margin-left: auto;
+            align-items: center;
+        }
+        .panel-tab {
+            padding: 5px 8px;
+            background: rgba(15, 23, 35, 0.8);
+            color: #dfeaf6;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 10px;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+        }
+        .panel-tab.active {
+            background: linear-gradient(180deg, rgba(92, 200, 255, 0.2), rgba(58, 123, 255, 0.15));
+            border-color: rgba(92, 200, 255, 0.3);
+            color: white;
+        }
+        .panel-body {
+            display: none;
+            height: 100%;
+            overflow: hidden;
+        }
+        .panel-body.active { display: flex; flex-direction: column; }
+        .panel-subsection {
+            padding: 10px;
+            border-top: 1px solid rgba(148, 163, 184, 0.12);
+            background: rgba(12, 19, 28, 0.7);
+        }
+        #console-output {
+            flex: 1;
+            background: rgba(4, 8, 14, 0.9);
+            color: #dff7ff;
+            font-family: Consolas, monospace;
+            font-size: 12px;
+            line-height: 1.5;
+            padding: 10px;
+            overflow: auto;
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            border-radius: 10px;
+            margin-bottom: 8px;
+        }
+        .console-line {
+            white-space: pre-wrap;
+            word-break: break-word;
+            padding: 2px 0;
+        }
+        .console-line.warn { color: #ffd166; }
+        .console-line.error { color: #ff7a7a; }
+        .console-input-row {
+            display: flex;
+            gap: 8px;
+        }
+        #console-input {
+            flex: 1;
+            background: rgba(18, 31, 47, 0.95);
+            border: 1px solid rgba(148, 163, 184, 0.2);
+            border-radius: 8px;
+            color: white;
+            padding: 7px 10px;
+            font-family: Consolas, monospace;
+        }
+        .panel-resizer {
+            width: 8px;
+            cursor: col-resize;
+            background: linear-gradient(180deg, rgba(92, 200, 255, 0.1), rgba(148,163,184,0.06));
+            border-left: 1px solid rgba(148,163,184,0.12);
+            border-right: 1px solid rgba(148,163,184,0.1);
+            flex-shrink: 0;
+        }
+
+        footer {
+            background: rgba(11, 18, 29, 0.95);
+            border-top: 1px solid var(--border-color);
+            padding: 6px 18px;
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+            color: #a9bad1;
+            letter-spacing: 0.03em;
+        }
+        #file-input, #obj-input, #script-open-input { display: none; }
+        #overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(2, 6, 12, 0.7);
+            backdrop-filter: blur(6px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+        .modal {
+            background: linear-gradient(180deg, rgba(17, 27, 40, 0.98), rgba(10, 17, 27, 0.96));
+            padding: 22px 20px 18px;
+            border-radius: 18px;
+            border: 1px solid rgba(92, 200, 255, 0.28);
+            text-align: center;
+            box-shadow: var(--shadow-soft);
+        }
+        .modal h3 { color: #eaf6ff; margin-bottom: 12px; }
+        .btn {
+            padding: 9px 18px;
+            cursor: pointer;
+            background: linear-gradient(180deg, rgba(92, 200, 255, 0.95), rgba(58, 123, 255, 0.95));
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-weight: 700;
+            box-shadow: 0 10px 22px rgba(92, 200, 255, 0.26);
+        }
+        #friction-input {
+            width: 160px;
+            background: rgba(18, 31, 47, 0.9);
+            color: white;
+            border: 1px solid rgba(148,163,184,0.2);
+            border-radius: 10px;
+            padding: 8px 12px;
+            margin-bottom: 14px;
+        }
+
+        /* Studio-style workspace chrome */
+        :root {
+            --bg-main: #202225;
+            --bg-dark: #191a1d;
+            --bg-panel: #232427;
+            --bg-input: #17181a;
+            --border-color: #3a3b3e;
+            --text-main: #d3d5d8;
+            --text-bright: #f4f4f5;
+            --accent-blue: #00a2ff;
+            --accent-cyan: #56b5e8;
+            --accent-purple: #6586c4;
+            --danger-red: #ed4545;
+            --bg-editor: #18191b;
+            --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.28);
+            --shadow-glow: 0 0 0 1px rgba(0, 162, 255, 0.34);
+        }
+        body { background: #202225; color: var(--text-main); }
+        header { background: #27282b; border-bottom-color: #3a3b3e; box-shadow: none; backdrop-filter: none; }
+        .sys-menu {
+            min-height: 36px;
+            padding: 4px 10px;
+            gap: 4px;
+            background: #191a1d;
+            border-bottom-color: #343538;
+            font-size: 12px;
+        }
+        .sys-menu .brand {
+            color: #f3f4f6;
+            letter-spacing: 0;
+            font-size: 13px;
+            text-transform: none;
+            padding: 0 10px;
+        }
+        .sys-menu span { border-radius: 3px; padding: 6px 9px; color: #d3d5d8; }
+        .sys-menu span:hover { background: #34363a; border-color: transparent; }
+        #project-name-label { font-weight: 600; }
+        #project-save-status { min-width: 90px; color: #a7adb5; }
+        .ribbon-tabs { gap: 0; padding: 0 8px; background: #222326; }
+        .ribbon-tab {
+            padding: 8px 14px;
+            border-radius: 0;
+            border: 0;
+            border-bottom: 2px solid transparent;
+            color: #c8cacf;
+            font-weight: 500;
+        }
+        .ribbon-tab.active { background: transparent; color: #fff; border-bottom-color: #00a2ff; box-shadow: none; }
+        .ribbon-toolbar {
+            gap: 8px;
+            min-height: 76px;
+            padding: 6px 10px;
+            background: #292a2d;
+            border-top: 1px solid #343538;
+            flex-wrap: nowrap;
+            overflow-x: auto;
+        }
+        .tool-group { min-height: 58px; gap: 5px; padding: 0 9px 0 0; border-right-color: #444549; }
+        button.studio-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            border-radius: 4px;
+            padding: 7px 9px;
+            color: #e1e2e4;
+            box-shadow: none;
+            white-space: nowrap;
+        }
+        button.studio-btn:hover { transform: none; background: #3a3c40; border-color: #4a4c50; box-shadow: none; }
+        button.studio-btn.active-tool,
+        button.studio-btn.active-play { background: #374554; border-color: #00a2ff; box-shadow: none; }
+        .mode-switch { background: #1c1d20; border-color: #404145; border-radius: 4px; }
+        .mode-switch button { border-radius: 3px; }
+        .mode-switch button.active { background: #3a3c40; box-shadow: inset 0 0 0 1px #505257; }
+        .studio-body { padding: 0; gap: 0; background: #202225; }
+        .panel { background: #252629; border: 0; border-radius: 0; box-shadow: none; }
+        #toolbox-left { width: 224px; border-right: 1px solid #3a3b3e; }
+        #sidebar-right { width: 310px; border-left: 1px solid #3a3b3e; }
+        .panel-header {
+            min-height: 34px;
+            display: flex;
+            align-items: center;
+            background: #2b2c2f;
+            padding: 7px 10px;
+            color: #e5e6e8;
+            border-bottom-color: #3a3b3e;
+            letter-spacing: .02em;
+            text-transform: none;
+            font-size: 12px;
+        }
+        .panel-content { padding: 8px; }
+        #viewport-container { border: 0; border-radius: 0; box-shadow: none; background: #17181a; }
+        #canvas3d, #canvas3d canvas { background: #202225; }
+        .panel-resizer { width: 4px; background: #202225; border: 0; }
+        .panel-resizer:hover { background: #00a2ff; }
+        .panel-tabs { gap: 2px; }
+        .panel-tab {
+            border: 0;
+            border-radius: 3px;
+            padding: 6px 7px;
+            background: transparent;
+            color: #bfc1c5;
+            font-size: 10px;
+            letter-spacing: 0;
+            text-transform: none;
+        }
+        .panel-tab.active { background: #3a3c40; border-color: transparent; color: white; }
+        .explorer-item { padding: 5px 8px; border-radius: 3px; margin: 1px 3px; }
+        .explorer-item.selected { background: #384b5c; box-shadow: inset 2px 0 #00a2ff; }
+        .property-grid td, .property-grid td:first-child { background: #252629; border-color: #38393c; }
+        .property-grid input, #console-input, #friction-input {
+            background: #191a1d;
+            border-color: #44464a;
+            border-radius: 3px;
+        }
+        footer {
+            min-height: 26px;
+            background: #191a1d;
+            border-top-color: #3a3b3e;
+            padding: 5px 10px;
+            color: #aeb1b6;
+            letter-spacing: 0;
+        }
+        .toolbox-search, .explorer-search {
+            width: 100%;
+            min-height: 28px;
+            padding: 5px 8px;
+            color: #e4e5e7;
+            background: #191a1d;
+            border: 1px solid #414246;
+            border-radius: 3px;
+            outline: none;
+        }
+        .toolbox-search:focus, .explorer-search:focus { border-color: #00a2ff; }
+        .toolbox-section-title {
+            color: #aeb1b6;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            margin: 14px 5px 6px;
+            text-transform: uppercase;
+        }
+        .toolbox-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+        .toolbox-grid .studio-btn { justify-content: flex-start; min-height: 34px; padding: 6px 7px; }
+        .viewport-chrome {
+            position: absolute;
+            z-index: 4;
+            left: 0;
+            right: 0;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            pointer-events: none;
+        }
+        .viewport-chrome > * { pointer-events: auto; }
+        #viewport-tabs {
+            top: 0;
+            height: 30px;
+            padding: 0 8px;
+            background: rgba(34, 35, 38, .96);
+            border-bottom: 1px solid #3a3b3e;
+        }
+        .viewport-tab {
+            height: 100%;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 12px;
+            color: #e4e5e7;
+            font-size: 11px;
+            border-bottom: 2px solid #00a2ff;
+        }
+        #viewport-tools { top: 38px; left: 8px; right: auto; }
+        #viewport-tools .studio-btn {
+            min-width: 34px;
+            justify-content: center;
+            background: rgba(35, 36, 39, .92);
+            border-color: #45464a;
+            padding: 7px;
+        }
+        #viewport-tools .studio-btn.active-tool { background: #384b5c; border-color: #00a2ff; }
+        #workspace-status { margin-left: auto; color: #b5b8bc; font-size: 10px; }
+        .toolbox-card {
+            margin-top: 10px;
+            padding: 10px;
+            color: #bfc1c5;
+            background: #202124;
+            border: 1px solid #3b3c40;
+            border-radius: 4px;
+            font-size: 11px;
+            line-height: 1.5;
+        }
+        #avatar-editor {
+            position: fixed;
+            inset: 0;
+            z-index: 12000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(0, 0, 0, .68);
+        }
+        #avatar-editor.open { display: flex; }
+        .avatar-window {
+            display: grid;
+            grid-template-rows: auto minmax(0, 1fr) auto;
+            width: min(1050px, 96vw);
+            height: min(720px, 92vh);
+            overflow: hidden;
+            background: #252629;
+            border: 1px solid #494a4e;
+            border-radius: 6px;
+            box-shadow: 0 18px 60px #0009;
+        }
+        .avatar-titlebar {
+            display: flex;
+            flex-direction: row;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            background: #2b2c2f;
+            border-bottom: 1px solid #414246;
+        }
+        .avatar-titlebar h2 { font-size: 15px; color: #f3f4f6; }
+        .avatar-main {
+            display: grid;
+            grid-template-columns: minmax(250px, .85fr) minmax(340px, 1.15fr);
+            min-height: 0;
+        }
+        .avatar-assignments, .avatar-animation { min-height: 0; overflow: auto; padding: 14px; }
+        .avatar-assignments { border-right: 1px solid #3c3d40; }
+        .avatar-subtitle {
+            margin: 0 0 10px;
+            color: #f1f2f4;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .avatar-hint { margin: 0 0 12px; color: #aeb1b6; font-size: 11px; line-height: 1.5; }
+        .avatar-part-row {
+            display: grid;
+            grid-template-columns: 1fr 1.3fr;
+            gap: 8px;
+            align-items: center;
+            padding: 7px 0;
+            border-bottom: 1px solid #38393c;
+            font-size: 12px;
+        }
+        .avatar-part-row select, #avatar-animation-code {
+            width: 100%;
+            color: #e4e5e7;
+            background: #191a1d;
+            border: 1px solid #44464a;
+            border-radius: 3px;
+        }
+        .avatar-part-row select { padding: 7px; }
+        #avatar-preview {
+            display: block;
+            width: 100%;
+            height: 220px;
+            margin-bottom: 12px;
+            background: #1b1c1e;
+            border: 1px solid #3e3f42;
+        }
+        #avatar-animation-code {
+            min-height: 190px;
+            padding: 10px;
+            resize: vertical;
+            font: 12px/1.5 Consolas, monospace;
+            user-select: text;
+        }
+        .avatar-save-animation-row { display: flex; gap: 7px; margin-bottom: 7px; }
+        .avatar-save-animation-row input {
+            flex: 1;
+            min-width: 0;
+            padding: 7px;
+            color: #e4e5e7;
+            background: #191a1d;
+            border: 1px solid #44464a;
+            border-radius: 3px;
+        }
+        #avatar-editor-status { min-height: 18px; margin-top: 6px; color: #aeb1b6; font-size: 11px; }
+        .avatar-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+            padding: 10px 14px;
+            background: #2b2c2f;
+            border-top: 1px solid #414246;
+        }
+        #players-toolbar-slot { display: flex; align-items: center; }
+        #players-toolbar-slot #myscript2-presence {
+            position: relative !important;
+            left: auto !important;
+            bottom: auto !important;
+            z-index: 20;
+            color: #f8fafc;
+            font: 12px/1.4 'Segoe UI', sans-serif;
+        }
+        #players-toolbar-slot #myscript2-presence .presence-toggle {
+            position: static !important;
+            min-width: 90px;
+            min-height: 34px;
+            padding: 6px 10px;
+            border: 1px solid #4a4c50;
+            border-radius: 4px;
+            background: #222326;
+            color: #f8fafc;
+            font: inherit;
+        }
+        #players-toolbar-slot #myscript2-presence .presence-toggle:hover { background: #3a3c40; }
+        #players-toolbar-slot #myscript2-presence .presence-panel {
+            position: absolute;
+            left: 0;
+            top: calc(100% + 6px);
+            z-index: 30;
+            margin: 0;
+        }
+        #tab-view { overflow: visible; }
+        @media (max-width: 900px) {
+            #toolbox-left { width: 184px; }
+            #sidebar-right { width: 270px; }
+            .sys-menu { gap: 1px; }
+            .ribbon-toolbar { min-height: 62px; }
+            .avatar-main { grid-template-columns: minmax(220px, .8fr) minmax(280px, 1.2fr); }
+        }
+        @media (max-width: 680px) {
+            #toolbox-left { width: 150px; }
+            #sidebar-right { width: 220px; }
+            .sys-menu .brand { display: none; }
+            .panel-tabs { flex-wrap: wrap; }
+            #avatar-editor { padding: 8px; }
+            .avatar-window { height: 96vh; }
+            .avatar-main { grid-template-columns: 1fr; overflow: auto; }
+            .avatar-assignments { border-right: 0; border-bottom: 1px solid #3c3d40; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="toast-container"></div>
+    <div id="overlay">
+        <div class="modal">
+            <h3>Enter Global Friction</h3>
+            <input type="number" id="friction-input" value="0.1" step="0.05">
+            <button class="btn" onclick="applyFriction()">Apply</button>
+        </div>
+    </div>
+
+    <header>
+        <div class="sys-menu">
+            <div class="brand">MyCode Studio</div>
+            <span onclick="location.href='3DGame-Maker-Home.html'">File / Projects</span>
+            <span id="project-name-label">Untitled project</span>
+            <span id="project-save-status" aria-live="polite">Saved locally</span>
+            <span onclick="document.getElementById('file-input').click()">📁 Open File (.js / .json)</span>
+            <span onclick="document.getElementById('obj-input').click()">📥 MeshImporter (.obj)</span>
+            <span onclick="exportDataMatrix()">💾 Save to File (Ctrl+S)</span>
+            <span onclick="openAvatarEditor()">👤 Avatar Editor</span>
+            <span onclick="document.getElementById('script-open-input').click()">📜 Open Script</span>
+        </div>
+        <div class="ribbon-tabs">
+            <button class="ribbon-tab active" onclick="switchRibbonTab('tab-home', this)">Home</button>
+            <button class="ribbon-tab" onclick="switchRibbonTab('tab-model', this)">Model</button>
+            <button class="ribbon-tab" onclick="switchRibbonTab('tab-test', this)">Test</button>
+            <button class="ribbon-tab" onclick="switchRibbonTab('tab-view', this)">View</button>
+        </div>
+
+        <div class="ribbon-toolbar active-view" id="tab-home">
+            <div class="tool-group">
+                <button class="studio-btn" id="btn-play" onclick="togglePlayMode()">▶ Play</button>
+                <button class="studio-btn" onclick="resetCamera()">🧭 Reset Camera</button>
+            </div>
+            <div class="tool-group">
+                <div class="mode-switch">
+                    <button class="active" data-mode="script" onclick="switchStudioMode('script')">Script</button>
+                    <button data-mode="sim" onclick="switchStudioMode('sim')">3D Sim</button>
+                </div>
+            </div>
+            <div class="tool-group">
+                <button class="studio-btn" onclick="setActiveGizmoMode('translate')">↔ Move</button>
+                <button class="studio-btn" onclick="setActiveGizmoMode('rotate')">⟳ Rotate</button>
+                <button class="studio-btn" onclick="setActiveGizmoMode('scale')">□ Scale</button>
+                <button class="studio-btn" onclick="duplicateSelected()">⧉ Duplicate</button>
+                <button class="studio-btn danger" onclick="deleteSelected()">✕ Delete</button>
+            </div>
+        </div>
+
+        <div class="ribbon-toolbar" id="tab-model">
+            <div class="tool-group">
+                <button class="studio-btn active-tool" onclick="setActiveGizmoMode('translate')">🏹 Move</button>
+                <button class="studio-btn" onclick="setActiveGizmoMode('rotate')">🔄 Rotate</button>
+                <button class="studio-btn" onclick="setActiveGizmoMode('scale')">📐 Scale</button>
+                <button class="studio-btn" onclick="duplicateSelected()">⧉ Duplicate</button>
+                <button class="studio-btn danger" onclick="deleteSelected()">✕ Delete</button>
+            </div>
+        </div>
+        <div class="ribbon-toolbar" id="tab-test">
+            <div class="tool-group">
+                <button class="studio-btn" onclick="runSimulation()">▶ Run</button>
+                <button class="studio-btn" onclick="stopSimulation()">⏹ Stop</button>
+                <button class="studio-btn" onclick="resetCamera()">↻ Reset camera</button>
+            </div>
+            <div class="tool-group">
+                <span style="font-size:11px;color:#bfc1c5;">WASD move · Shift sprint · Space jump · Esc stop</span>
+            </div>
+        </div>
+        <div class="ribbon-toolbar" id="tab-view">
+            <div class="tool-group">
+                <button class="studio-btn" onclick="toggleViewportHelper('grid')">▦ Toggle Grid</button>
+                <button class="studio-btn" onclick="toggleViewportHelper('axes')">XYZ Toggle Axes</button>
+                <button class="studio-btn" onclick="setRightPanelTab('explorer-panel')">Explorer</button>
+                <button class="studio-btn" onclick="setRightPanelTab('properties-panel')">Properties</button>
+                <button class="studio-btn" onclick="openAvatarEditor()">👤 Avatar Editor</button>
+                <div id="players-toolbar-slot" aria-label="Players"></div>
+            </div>
+        </div>
+    </header>
+
+    <div class="studio-body">
+        <div class="panel" id="toolbox-left">
+            <div class="panel-header">Toolbox</div>
+            <div class="panel-content">
+                <input class="toolbox-search" id="toolbox-search" type="search" placeholder="Search objects" aria-label="Search toolbox objects">
+                <div class="toolbox-section-title">Parts</div>
+                <div class="toolbox-grid">
+                    <button class="studio-btn" data-toolbox-name="block part box" onclick="addPrimitive('Box')">▰ Block</button>
+                    <button class="studio-btn" data-toolbox-name="sphere ball" onclick="addPrimitive('Sphere')">● Sphere</button>
+                    <button class="studio-btn" data-toolbox-name="cylinder" onclick="addPrimitive('Cylinder')">◉ Cylinder</button>
+                    <button class="studio-btn" data-toolbox-name="cone" onclick="addPrimitive('Cone')">▲ Cone</button>
+                </div>
+                <div class="toolbox-section-title">Gameplay</div>
+                <div class="toolbox-grid">
+                    <button class="studio-btn" data-toolbox-name="character player" onclick="addPrimitive('Character')">♟ Character</button>
+                    <button class="studio-btn" data-toolbox-name="spawn location" onclick="addPrimitive('CharPart')">⌖ Spawn</button>
+                    <button class="studio-btn" data-toolbox-name="script code" onclick="addNewScriptInstance()">⌘ Script</button>
+                </div>
+                <div class="toolbox-card">Select an item, then use the move, rotate, and scale tools in the ribbon or viewport.</div>
+            </div>
+        </div>
+        <div class="panel-resizer" data-target="toolbox-left" data-resize-direction="right"></div>
+
+        <div id="viewport-container">
+            <div class="viewport-chrome" id="viewport-tabs">
+                <span class="viewport-tab">World</span>
+                <span id="workspace-status">Editing · 3D View</span>
+            </div>
+            <div class="viewport-chrome" id="viewport-tools" aria-label="Transform tools">
+                <button class="studio-btn active-tool" title="Select" aria-label="Select" onclick="selectGizmoTool('select', this)">↖</button>
+                <button class="studio-btn" title="Move" aria-label="Move" onclick="selectGizmoTool('translate', this)">↔</button>
+                <button class="studio-btn" title="Rotate" aria-label="Rotate" onclick="selectGizmoTool('rotate', this)">⟳</button>
+                <button class="studio-btn" title="Scale" aria-label="Scale" onclick="selectGizmoTool('scale', this)">□</button>
+            </div>
+            <div id="canvas3d"></div>
+            <div id="runtime-html-display"></div>
+            <div id="editor-container">
+                <div class="editor-tabs" id="editor-tabs-bar"></div>
+                <div class="editor-textarea-wrapper">
+                    <textarea id="script-textarea" spellcheck="false" onkeydown="handleEditorKeys(event)" oninput="handleEditorInput(event)"></textarea>
+                    <div id="autocomplete-menu"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel-resizer" data-target="sidebar-right" data-resize-direction="left"></div>
+
+        <div class="panel" id="sidebar-right">
+            <div class="panel-header">
+                <span>Workspace</span>
+                <div class="panel-tabs">
+                    <button class="panel-tab" data-panel="explorer-panel">Explorer</button>
+                    <button class="panel-tab active" data-panel="properties-panel">Properties</button>
+                    <button class="panel-tab" data-panel="gui-panel">GUI</button>
+                    <button class="panel-tab" data-panel="console-panel">Console</button>
+                    <button class="panel-tab" data-panel="source-panel">Source Code</button>
+                </div>
+            </div>
+            <div class="panel-body" id="explorer-panel">
+                <div class="panel-content" style="padding:0;">
+                    <div style="padding:8px;"><input class="explorer-search" id="explorer-search" type="search" placeholder="Filter workspace" aria-label="Filter workspace"></div>
+                    <ul class="explorer-list" id="explorer-tree"></ul>
+                </div>
+            </div>
+            <div class="panel-body active" id="properties-panel">
+                <div class="panel-content" style="padding:0;">
+                    <table class="property-grid" id="properties-table"></table>
+                </div>
+            </div>
+            <div class="panel-body" id="gui-panel">
+                <div class="panel-content" style="padding:0;">
+                    <div class="panel-subsection">
+                        <div style="font-size: 11px; color: #ddd; margin-bottom: 8px;">GUI HTML</div>
+                        <textarea id="gui-html-editor" style="width:100%; min-height:180px; resize:vertical; background:#1f1f1f; color:#e8e8e8; border:1px solid #3c3c3c; padding:8px; font-family:Consolas, monospace; font-size:12px;" spellcheck="false"><div class="panel">Hello from editor</div></textarea>
+                        <div style="margin-top:8px; display:flex; align-items:center; gap:8px; color:#ddd; font-size:12px;">
+                            <input id="gui-enabled-toggle" type="checkbox" checked>
+                            <label for="gui-enabled-toggle">GUI Enabled</label>
+                        </div>
+                        <button class="studio-btn" style="margin-top:8px; width:100%;" onclick="applyGuiHtml()">Apply GUI</button>
+                    </div>
+                </div>
+            </div>
+            <div class="panel-body" id="console-panel">
+                <div class="panel-content" style="display:flex; flex-direction:column;">
+                    <div id="console-output" aria-live="polite"></div>
+                    <div class="console-input-row">
+                        <input id="console-input" type="text" placeholder="Type JS and press Enter" spellcheck="false">
+                        <button class="studio-btn" onclick="runConsoleCommand()">Run</button>
+                    </div>
+                </div>
+            </div>
+            <div class="panel-body" id="source-panel">
+                <div class="panel-content" style="display:flex; flex-direction:column;">
+                    <div style="display:flex; gap:8px; margin-bottom:8px;">
+                        <button class="studio-btn" onclick="refreshSourceCodeView()">Refresh</button>
+                        <button class="studio-btn" onclick="copySourceCode()">Copy HTML</button>
+                    </div>
+                    <textarea id="source-code-view" style="width:100%; flex:1; min-height:260px; resize:vertical; background:#0d141c; color:#dfeaf6; border:1px solid rgba(148,163,184,0.2); border-radius:10px; padding:10px; font-family:Consolas, monospace; font-size:11px; line-height:1.5;" spellcheck="false"></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer>
+        <span id="player-coordinate-log">Position: X: 0, Y: 0, Z: 0</span>
+    </footer>
+
+    <div id="avatar-editor" role="dialog" aria-modal="true" aria-labelledby="avatar-editor-title">
+        <section class="avatar-window">
+            <header class="avatar-titlebar">
+                <h2 id="avatar-editor-title">R6 Avatar & Animation Editor</h2>
+                <button class="studio-btn" onclick="closeAvatarEditor()">✕ Close</button>
+            </header>
+            <div class="avatar-main">
+                <div class="avatar-assignments">
+                    <h3 class="avatar-subtitle">Body part assignments</h3>
+                    <p class="avatar-hint">Choose one scene object for each R6 body part. Position your parts around the torso in the 3D workspace first.</p>
+                    <div id="avatar-part-assignments"></div>
+                </div>
+                <div class="avatar-animation">
+                    <h3 class="avatar-subtitle">Avatar preview</h3>
+                    <canvas id="avatar-preview"></canvas>
+                    <h3 class="avatar-subtitle">AKFs.keyframe animation</h3>
+                    <p class="avatar-hint">Format: <code>{LA: {Pos: {X+1,Y,Z}_{X-2,Y,Z}_1000, Rot: {X,Y+45,Z}_{X,Y-90,Z}_T1000}}</code>. Parts: HD, RA, LA, BD, LL, RL. Times are milliseconds; X/Y/Z without a suffix preserve the original value.</p>
+                    <div class="avatar-save-animation-row">
+                        <input id="avatar-animation-name" type="text" maxlength="32" value="Walk" aria-label="Animation name">
+                        <button class="studio-btn" onclick="saveNamedAvatarAnimation()">Save animation</button>
+                    </div>
+                    <textarea id="avatar-animation-code" spellcheck="false" aria-label="AKFs keyframe animation code">{LA: {Pos: {X+1,Y,Z}_{X-2,Y,Z}_1000, Rot: {X,Y+45,Z}_{X,Y-90,Z}_T1000}}</textarea>
+                    <div id="avatar-editor-status" role="status">Ready. Assign scene parts to preview an avatar.</div>
+                </div>
+            </div>
+            <div class="avatar-actions">
+                <button class="studio-btn" onclick="previewAvatarAnimation()">▶ Preview animation</button>
+                <button class="studio-btn" onclick="saveAvatarFromScene()">Save avatar</button>
+            </div>
+        </section>
+    </div>
+
+    <input type="file" id="file-input" accept=".js,.json" onchange="handleFileImport(event)">
+    <input type="file" id="obj-input" accept=".obj" onchange="handleObjImport(event)">
+    <input type="file" id="script-open-input" accept=".js,.txt" onchange="handleScriptImport(event)">
+
+    <script>
+        // setup for the 3D scene, physics, and editor functionalities
+        window.AKFs = window.AKFs || {};
+        const backgroundColorString = 0xadd8e6; // light blue background
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(backgroundColorString);
+        const viewportHost = document.getElementById('canvas3d');
+        const camera = new THREE.PerspectiveCamera(75, viewportHost.clientWidth / viewportHost.clientHeight || 1, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(viewportHost.clientWidth || window.innerWidth, viewportHost.clientHeight || window.innerHeight);
+        renderer.domElement.tabIndex = 0;
+        viewportHost.appendChild(renderer.domElement);
+        const baseplateGeometry = new THREE.BoxGeometry(100, 1, 100);
+        const baseplateMaterial = new THREE.MeshStandardMaterial({ color: 0x228B22 });
+        const baseplate = new THREE.Mesh(baseplateGeometry, baseplateMaterial);
+        baseplate.position.y = -3.5;
+        scene.add(baseplate);
+        const grid = new THREE.GridHelper(100, 50, 0x5cc8ff, 0x29445e);
+        grid.position.y = -2.98;
+        scene.add(grid);
+        const axesHelper = new THREE.AxesHelper(5);
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(10, 20, 10);
+        scene.add(directionalLight);
+        // Camera controls
+        const orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+        const transformControls = new THREE.TransformControls(camera, renderer.domElement);
+        transformControls.setSpace('local');
+        transformControls.visible = false;
+        transformControls.addEventListener('change', () => {
+            const selectedItem = getSelectedItem();
+            if (!selectedItem || !selectedItem.mesh || !selectedItem.properties) return;
+            selectedItem.properties.Position = {
+                X: selectedItem.mesh.position.x,
+                Y: selectedItem.mesh.position.y,
+                Z: selectedItem.mesh.position.z
+            };
+            selectedItem.properties.Rotation = {
+                X: selectedItem.mesh.rotation.x,
+                Y: selectedItem.mesh.rotation.y,
+                Z: selectedItem.mesh.rotation.z
+            };
+            updatePropertiesPanel(selectedItem);
+            scheduleAutoSave();
+        });
+        transformControls.addEventListener('mouseDown', () => orbitControls.enabled = false);
+        transformControls.addEventListener('mouseUp', () => orbitControls.enabled = true);
+        scene.add(transformControls);
+        camera.position.set(0, 10, 20);
+        orbitControls.update();
+        scene.add(axesHelper);
+        window.addEventListener('resize', () => {
+            const width = viewportHost.clientWidth || window.innerWidth;
+            const height = viewportHost.clientHeight || window.innerHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        });
+        // Physics world
+        const world = new CANNON.World();
+        world.gravity.set(0, -9.82, 0);
+        if (typeof ArrayCollisionMatrix !== 'undefined') {
+            CANNON.ArrayCollisionMatrix = ArrayCollisionMatrix;
+            world.collisionMatrix = new CANNON.ArrayCollisionMatrix();
+            world.collisionMatrixPrevious = new CANNON.ArrayCollisionMatrix();
+        }
+        world.solver.iterations = 10;
+        const groundMaterial = new CANNON.Material('editor-ground');
+        const objectMaterial = new CANNON.Material('editor-object');
+        const playerMaterial = new CANNON.Material('editor-player');
+        world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial, playerMaterial, {
+            friction: 0,
+            restitution: 0.1
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial, objectMaterial, {
+            friction: 0.25,
+            restitution: 0.05
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(objectMaterial, objectMaterial, {
+            friction: 0.25,
+            restitution: 0.05
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(playerMaterial, objectMaterial, {
+            friction: 0,
+            restitution: 0.05
+        }));
+        const baseplateBody = new CANNON.Body({ mass: 0, material: groundMaterial });
+        baseplateBody.addShape(new CANNON.Box(new CANNON.Vec3(50, 0.5, 50)));
+        baseplateBody.position.set(0, -4, 0);
+        world.addBody(baseplateBody);
+        function addblock(position, size) {
+            const geometry = new THREE.BoxGeometry(size.x, size.y, size.z);
+            const material = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            const blockMesh = new THREE.Mesh(geometry, material);
+            blockMesh.position.copy(position);
+            scene.add(blockMesh);
+            const blockBody = new CANNON.Body({ mass: 1 });
+            blockBody.addShape(new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2)));
+            blockBody.position.copy(position);
+            addInstanceToExplorer(blockMesh.uuid, 'Block');
+            world.addBody(blockBody);
+        }
+        function removeblock(blockMesh, blockBody) {
+            scene.remove(blockMesh);
+            world.removeBody(blockBody);
+        }
+        let currentPlayMode = false;
+        let playSnapshot = [];
+        let playerRuntime = null;
+        let playerBody = null;
+        let playerMesh = null;
+        let playerAvatarAnimator = null;
+        let playerYaw = 0;
+        const playerKeys = {};
+        const simulationClock = new THREE.Clock();
+        let playCameraSnapshot = null;
+
+        // render loop
+        function animate() {
+            requestAnimationFrame(animate);
+            if (currentPlayMode) {
+                const delta = Math.min(simulationClock.getDelta(), 0.1);
+                world.step(1 / 60, delta, 5);
+                Object.values(itemsInScene).forEach(item => {
+                    if (!item?.body || !item.mesh || item.body.mass <= 0) return;
+                    item.mesh.position.copy(item.body.position);
+                    item.mesh.quaternion.copy(item.body.quaternion);
+                    syncItemProperties(item);
+                });
+                updatePlayableCharacter(delta);
+            } else {
+                simulationClock.getDelta();
+            }
+            if (transformControls && transformControls.object) {
+                // TransformControls.update() is deprecated in newer three.js builds.
+                // The control updates itself on the pointer events, so no manual call is needed.
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+        const itemsInExplorer = {};
+        let selectedInstanceName = null;
+        let activeGizmoMode = 'translate';
+        let editorTabIdCounter = 0;
+        const editorTabs = [];
+        let activeScriptTabId = null;
+        let studioMode = 'script';
+        let defualtFriction = 0.0; // makes it slippery
+
+        const itemsInScene = {};
+        let sceneItemIdCounter = 0;
+        itemsInScene['Workspace'] = { parent: 'dataModel',name: 'Workspace', type: 'Folder', children: {}, properties: {Fog: 0, Lighting: {Brightness: 1, position: {X: 0, Y: 0, Z: 0}, direction: {X: 0, Y: -1, Z: 0}} } };
+        const items = itemsInScene['Workspace']['children'] = {};
+        const PROJECTS_STORAGE_KEY = 'myscript2_3d_projects';
+        const projectId = new URLSearchParams(location.search).get('project') || 'default';
+        let projectName = 'Untitled project';
+        let autoSaveTimer = null;
+        let projectAvatarAssignments = {};
+        let projectAvatarAnimation = '';
+        let projectAvatarEmotes = [];
+        let currentProjectAvatarProfile = null;
+        function readProjects() {
+            try {
+                const projects = JSON.parse(localStorage.getItem(PROJECTS_STORAGE_KEY) || '[]');
+                return Array.isArray(projects) ? projects : [];
+            } catch (error) {
+                console.error('Could not read saved projects:', error);
+                return [];
+            }
+        }
+        function serializeProject() {
+            const serializedItems = Object.entries(itemsInScene)
+                .filter(([name, item]) => name !== 'Workspace' && item?.properties)
+                .map(([, item]) => ({
+                    type: item.type || 'Block',
+                    properties: JSON.parse(JSON.stringify(item.properties))
+                }));
+            return {
+                version: 1,
+                items: serializedItems,
+                scripts: editorTabs.map(tab => ({ fileName: tab.fileName, content: tab.content })),
+                guiHtml: document.getElementById('gui-html-editor').value,
+                guiEnabled: document.getElementById('gui-enabled-toggle').checked,
+                avatarAssignments: { ...projectAvatarAssignments },
+                avatarAnimation: document.getElementById('avatar-animation-code').value,
+                avatarEmotes: projectAvatarEmotes,
+                avatarProfile: currentProjectAvatarProfile
+            };
+        }
+        function saveProject(showStatus = false) {
+            if (currentPlayMode) return;
+            try {
+                const projects = readProjects();
+                const existing = projects.find(project => project.id === projectId);
+                const project = {
+                    id: projectId,
+                    name: projectName,
+                    updatedAt: new Date().toISOString(),
+                    scene: serializeProject()
+                };
+                if (existing) Object.assign(existing, project);
+                else projects.push(project);
+                localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+                document.getElementById('project-save-status').textContent = 'Saved locally';
+                if (showStatus) showToast('Project saved locally');
+                return true;
+            } catch (error) {
+                document.getElementById('project-save-status').textContent = 'Save failed';
+                appendConsole('error', `Autosave failed: ${error.message}`);
+                if (showStatus) showToast(`Could not save project: ${error.message}`, 4000);
+                return false;
+            }
+        }
+        function scheduleAutoSave() {
+            if (currentPlayMode) return;
+            document.getElementById('project-save-status').textContent = 'Saving…';
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(() => saveProject(), 350);
+        }
+        function loadCurrentProject() {
+            const project = readProjects().find(entry => entry.id === projectId);
+            if (!project) {
+                projectName = projectId === 'default' ? 'Untitled project' : 'New project';
+                document.getElementById('project-name-label').textContent = projectName;
+                return;
+            }
+            projectName = project.name || 'Untitled project';
+            document.getElementById('project-name-label').textContent = projectName;
+            if (project.scene?.version === 1 && Array.isArray(project.scene.items)) {
+                project.scene.items.forEach(savedItem => createSceneItem(savedItem.type, savedItem.properties));
+            }
+            projectAvatarAssignments = project.scene?.avatarAssignments || {};
+            projectAvatarAnimation = typeof project.scene?.avatarAnimation === 'string'
+                ? project.scene.avatarAnimation
+                : '';
+            projectAvatarEmotes = Array.isArray(project.scene?.avatarEmotes)
+                ? project.scene.avatarEmotes
+                : [];
+            document.getElementById('avatar-animation-code').value = projectAvatarAnimation;
+            if (projectAvatarAnimation) {
+                try {
+                    window.AKFs.keyframe = parseAvatarKeyframeCode(projectAvatarAnimation);
+                } catch (error) {
+                    appendConsole('warn', `Project animation could not be loaded: ${error.message}`);
+                }
+            }
+            if (project.scene?.avatarProfile?.version === 1 && Array.isArray(project.scene.avatarProfile.parts)) {
+                currentProjectAvatarProfile = project.scene.avatarProfile;
+            } else if (Object.values(projectAvatarAssignments).some(Boolean)) {
+                try {
+                    const animations = projectAvatarAnimation ? parseAvatarKeyframeCode(projectAvatarAnimation) : {};
+                    currentProjectAvatarProfile = {
+                        version: 1,
+                        rig: 'R6',
+                        parts: collectAvatarParts(projectAvatarAssignments),
+                        animations,
+                        walkAnimation: animations,
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                } catch (error) {
+                    appendConsole('warn', `Starter avatar could not be prepared: ${error.message}`);
+                }
+            }
+            if (currentProjectAvatarProfile && projectAvatarAnimation) {
+                try {
+                    currentProjectAvatarProfile = {
+                        ...currentProjectAvatarProfile,
+                        animations: parseAvatarKeyframeCode(projectAvatarAnimation),
+                        walkAnimation: parseAvatarKeyframeCode(projectAvatarAnimation),
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                } catch (error) {
+                    appendConsole('warn', `Project animation could not be attached to its avatar: ${error.message}`);
+                }
+            }
+            if (Array.isArray(project.scene?.scripts)) {
+                project.scene.scripts.forEach(savedScript => {
+                    const id = `script-tab-${++editorTabIdCounter}`;
+                    editorTabs.push({ id, fileName: savedScript.fileName || 'Script.js', content: savedScript.content || '' });
+                });
+                if (editorTabs.length) {
+                    activeScriptTabId = editorTabs[0].id;
+                    renderEditorTabs();
+                    document.getElementById('script-textarea').value = editorTabs[0].content;
+                }
+            }
+            if (typeof project.scene?.guiHtml === 'string') {
+                document.getElementById('gui-html-editor').value = project.scene.guiHtml;
+                document.getElementById('gui-enabled-toggle').checked = project.scene.guiEnabled !== false;
+            }
+        }
+        globalThis.itemsInScene = itemsInScene;
+        globalThis.itemsInExplorer = itemsInExplorer;
+        console.log('Studio initialized with empty workspace and default friction:', defualtFriction);
+
+        function switchStudioMode(mode) {
+            studioMode = mode;
+            document.querySelectorAll('.mode-switch button').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+            const editorContainer = document.getElementById('editor-container');
+            if (mode === 'script') {
+                editorContainer.style.display = 'flex';
+                showToast('Script mode enabled');
+            } else {
+                editorContainer.style.display = 'none';
+                showToast('3D Sim mode enabled');
+            }
+        }
+
+        function applyGuiHtml() {
+            const guiHtml = document.getElementById('gui-html-editor').value;
+            const enabled = document.getElementById('gui-enabled-toggle').checked;
+            const runtimeDisplay = document.getElementById('runtime-html-display');
+            runtimeDisplay.innerHTML = enabled ? guiHtml : '';
+            runtimeDisplay.style.display = enabled ? 'block' : 'none';
+            runtimeDisplay.style.position = 'absolute';
+            runtimeDisplay.style.left = '20px';
+            runtimeDisplay.style.bottom = '20px';
+            runtimeDisplay.style.zIndex = '20';
+            appendConsole('info', enabled ? 'GUI applied successfully.' : 'GUI disabled.');
+            showToast(enabled ? 'GUI enabled' : 'GUI disabled');
+        }
+
+        function setRightPanelTab(panelName) {
+            document.querySelectorAll('.panel-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.panel === panelName));
+            document.querySelectorAll('.panel-body').forEach(panel => panel.classList.toggle('active', panel.id === panelName));
+            if (panelName === 'source-panel') {
+                refreshSourceCodeView();
+            }
+        }
+
+        function refreshSourceCodeView() {
+            const sourceTextArea = document.getElementById('source-code-view');
+            if (!sourceTextArea) return;
+            sourceTextArea.value = document.documentElement.outerHTML;
+        }
+
+        function copySourceCode() {
+            const sourceTextArea = document.getElementById('source-code-view');
+            if (!sourceTextArea) return;
+            sourceTextArea.focus();
+            sourceTextArea.select();
+            try {
+                navigator.clipboard.writeText(sourceTextArea.value).catch(() => { /* fallback below */ });
+                document.execCommand('copy');
+                showToast('Source HTML copied to clipboard');
+            } catch (error) {
+                showToast('Copy failed, select and copy manually', 2500);
+            }
+        }
+
+        function appendConsole(type, message) {
+            const output = document.getElementById('console-output');
+            if (!output) return;
+            const line = document.createElement('div');
+            line.className = `console-line ${type === 'warn' ? 'warn' : type === 'error' ? 'error' : ''}`.trim();
+            line.textContent = message;
+            output.appendChild(line);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function runConsoleCommand() {
+            const input = document.getElementById('console-input');
+            const command = input.value.trim();
+            if (!command) return;
+            appendConsole('log', `> ${command}`);
+            try {
+                const fn = new Function('window', 'document', 'scene', 'itemsInScene', 'itemsInExplorer', 'selectedInstanceName', command);
+                const result = fn(window, document, scene, itemsInScene, itemsInExplorer, selectedInstanceName);
+                if (result !== undefined) {
+                    appendConsole('log', String(result));
+                }
+                appendConsole('info', 'Command executed.');
+            } catch (error) {
+                appendConsole('error', error.message || String(error));
+            }
+            input.value = '';
+        }
+
+        globalThis.GetBlockByName = function(name) {
+            const block = itemsInScene[name] || Object.values(itemsInScene).find(item => item && item.properties && item.properties.Name === name);
+            if (!block) return null;
+            return {
+                name: block.properties?.Name || name,
+                properties: block.properties || {},
+                mesh: block.mesh || null,
+                body: block.body || null,
+                SetProperty(propertyName, value) {
+                    if (!block.properties) block.properties = {};
+                    block.properties[propertyName] = value;
+                    if (propertyName === 'Position' || propertyName === 'Rotation' || propertyName === 'Size'
+                        || propertyName === 'Enabled' || propertyName === 'Color' || propertyName === 'Opacity'
+                        || propertyName === 'Transparent' || propertyName === 'Mass') {
+                        applyItemProperties(block, propertyName === 'Size');
+                    }
+                    updatePropertiesPanel(block);
+                    return value;
+                },
+                GetProperty(propertyName) {
+                    return block.properties?.[propertyName];
+                },
+                Remove() {
+                    RemoveBlock(block.properties?.Name || name);
+                }
+            };
+        };
+
+        globalThis.RemoveBlock = function(name) {
+            const instance = itemsInScene[name] || Object.values(itemsInScene).find(item => item && item.properties && item.properties.Name === name);
+            const targetName = instance && instance.properties && instance.properties.Name ? instance.properties.Name : name;
+            if (!instance) return false;
+            if (instance.mesh) scene.remove(instance.mesh);
+            if (instance.body) world.removeBody(instance.body);
+            delete itemsInScene[targetName];
+            delete items[targetName];
+            const explorerEntry = itemsInExplorer[targetName];
+            if (explorerEntry && explorerEntry.element) explorerEntry.element.remove();
+            delete itemsInExplorer[targetName];
+            selectedInstanceName = null;
+            updatePropertiesPanel(null);
+            return true;
+        };
+
+        globalThis.editorAPI = {
+            GetBlockByName: globalThis.GetBlockByName,
+            RemoveBlock: globalThis.RemoveBlock,
+            GetSelectedBlock: () => (selectedInstanceName ? globalThis.GetBlockByName(selectedInstanceName) : null),
+            itemsInScene,
+            applyGuiHtml,
+            switchStudioMode,
+            addPrimitive,
+            deleteSelected,
+            duplicateSelected
+        };
+        window.GetBlockByName = globalThis.GetBlockByName;
+        window.RemoveBlock = globalThis.RemoveBlock;
+        window.editorAPI = globalThis.editorAPI;
+        window.itemsInScene = itemsInScene;
+        window.itemsInExplorer = itemsInExplorer;
+
+        function getSelectedItem() {
+            return selectedInstanceName ? itemsInScene[selectedInstanceName] : null;
+        }
+
+        function setSelectionHighlight(mesh, selected) {
+            if (!mesh) return;
+            let outline = mesh.userData.selectionOutline;
+            if (selected && !outline) {
+                outline = new THREE.LineSegments(
+                    new THREE.EdgesGeometry(mesh.geometry),
+                    new THREE.LineBasicMaterial({ color: 0xffd54a })
+                );
+                outline.raycast = () => {};
+                outline.userData.isSelectionOutline = true;
+                mesh.add(outline);
+                mesh.userData.selectionOutline = outline;
+            } else if (!selected && outline) {
+                mesh.remove(outline);
+                outline.geometry.dispose();
+                outline.material.dispose();
+                delete mesh.userData.selectionOutline;
+            }
+        }
+
+        function syncSelectionHighlight() {
+            Object.values(itemsInScene).forEach(item => {
+                if (item && item.mesh) {
+                    const isSelected = selectedInstanceName && item.properties && item.properties.Name === selectedInstanceName;
+                    setSelectionHighlight(item.mesh, isSelected);
+                }
+            });
+        }
+        function showToast(message, duration = 3000) {
+            const toastContainer = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, duration);
+        }
+        function applyFriction() {
+            const frictionValue = parseFloat(document.getElementById('friction-input').value);
+            if (!isNaN(frictionValue)) {
+                defualtFriction = frictionValue;
+                showToast(`Global friction set to ${defualtFriction}`);
+                document.getElementById('overlay').style.display = 'none';
+            } else {
+                showToast('Invalid friction value', 2000);
+            }
+        }
+        function openFrictionModal() {
+            document.getElementById('overlay').style.display = 'flex';
+        }
+        function closeFrictionModal() {
+            document.getElementById('overlay').style.display = 'none';
+        }
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        loadSceneFromData(data);
+                        projectName = file.name.replace(/\.[^.]+$/, '');
+                        document.getElementById('project-name-label').textContent = projectName;
+                        scheduleAutoSave();
+                        showToast('Scene loaded successfully');
+                    } catch (error) {
+                        showToast('Error loading scene: ' + error.message, 4000);
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = '';
+            }
+        }
+        function handleObjImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const objData = e.target.result;
+                    importObjToScene(objData);
+                    showToast('OBJ imported successfully');
+                };
+                reader.readAsText(file);
+            }
+        }
+        function handleScriptImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const scriptContent = e.target.result;
+                    openScriptInEditor(scriptContent, file.name);
+                    showToast('Script opened successfully');
+                };
+                reader.readAsText(file);
+            }
+        }
+        function exportDataMatrix() {
+            const dataMatrix = JSON.stringify({
+                version: 1,
+                name: projectName,
+                ...serializeProject()
+            }, null, 2);
+            const blob = new Blob([dataMatrix], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'scene_data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Scene exported successfully');
+        }
+        const avatarBodySlots = [
+            { code: 'HD', label: 'Head' },
+            { code: 'RA', label: 'Right Arm' },
+            { code: 'LA', label: 'Left Arm' },
+            { code: 'BD', label: 'Body' },
+            { code: 'LL', label: 'Left Leg' },
+            { code: 'RL', label: 'Right Leg' }
+        ];
+        let avatarPreviewRenderer = null;
+        let avatarPreviewScene = null;
+        let avatarPreviewCamera = null;
+        let avatarPreviewGroup = null;
+        let avatarPreviewMeshes = {};
+        let avatarAnimationFrame = 0;
+        let avatarAnimationPreview = null;
+
+        function setAvatarStatus(message, isError = false) {
+            const statusEl = document.getElementById('avatar-editor-status');
+            if (statusEl) {
+                statusEl.textContent = message;
+                statusEl.style.color = isError ? '#ff7a7a' : '#aeb1b6';
+            }
+            if (isError) {
+                showToast(message, 4000);
+            } else {
+                showToast(message);
+            }
+        }
+        function openAvatarEditor() {
+            if (currentPlayMode) {
+                showToast('Stop play mode before editing the avatar', 3500);
+                return;
+            }
+            document.getElementById('avatar-editor').classList.add('open');
+            buildAvatarPartSelectors();
+            setupAvatarPreview();
+            renderAvatarPreview();
+            document.getElementById('avatar-animation-code').focus();
+        }
+        function closeAvatarEditor() {
+            stopAvatarAnimationPreview();
+            document.getElementById('avatar-editor').classList.remove('open');
+        }
+        function getAvatarEditorAssignments() {
+            return Object.fromEntries(avatarBodySlots.map(slot => [
+                slot.code,
+                document.querySelector(`[data-avatar-slot="${slot.code}"]`)?.value || ''
+            ]));
+        }
+        function getAvatarSceneItems() {
+            return Object.entries(itemsInScene).filter(([, item]) =>
+                item?.mesh && item.properties?.Enabled !== false
+                && ['BoxGeometry', 'CylinderGeometry'].includes(item.mesh.geometry?.type)
+            );
+        }
+        function buildAvatarPartSelectors() {
+            const container = document.getElementById('avatar-part-assignments');
+            const previous = getAvatarEditorAssignments();
+            let saved = null;
+            try {
+                saved = JSON.parse(localStorage.getItem('myscript2_avatar') || 'null');
+            } catch (error) {
+                console.warn('Saved avatar mapping could not be read:', error);
+            }
+            const savedAssignments = Object.fromEntries((saved?.parts || [])
+                .filter(part => part.bodyPart && part.name)
+                .map(part => [part.bodyPart, part.name]));
+            const sceneItems = getAvatarSceneItems();
+            container.replaceChildren();
+            avatarBodySlots.forEach(slot => {
+                const row = document.createElement('label');
+                row.className = 'avatar-part-row';
+                row.textContent = slot.label;
+                const select = document.createElement('select');
+                select.dataset.avatarSlot = slot.code;
+                select.setAttribute('aria-label', `${slot.label} scene part`);
+                const none = document.createElement('option');
+                none.value = '';
+                none.textContent = 'Not assigned';
+                select.appendChild(none);
+                sceneItems.forEach(([name]) => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    select.appendChild(option);
+                });
+                select.value = previous[slot.code]
+                    || projectAvatarAssignments[slot.code]
+                    || savedAssignments[slot.code]
+                    || '';
+                select.addEventListener('change', renderAvatarPreview);
+                row.appendChild(select);
+                container.appendChild(row);
+            });
+        }
+        function setupAvatarPreview() {
+            if (avatarPreviewRenderer) return;
+            const canvas = document.getElementById('avatar-preview');
+            avatarPreviewRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+            avatarPreviewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            avatarPreviewScene = new THREE.Scene();
+            avatarPreviewScene.background = new THREE.Color(0x1b1c1e);
+            avatarPreviewCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+            avatarPreviewCamera.position.set(4, 3.2, 7);
+            avatarPreviewCamera.lookAt(0, 1.1, 0);
+            avatarPreviewScene.add(new THREE.AmbientLight(0xffffff, 1.1));
+            const light = new THREE.DirectionalLight(0xffffff, 1.4);
+            light.position.set(4, 7, 5);
+            avatarPreviewScene.add(light);
+            avatarPreviewGroup = new THREE.Group();
+            avatarPreviewScene.add(avatarPreviewGroup);
+        }
+        function renderAvatarPreview() {
+            if (!avatarPreviewRenderer) return;
+            stopAvatarAnimationPreview();
+            avatarPreviewGroup.children.forEach(mesh => {
+                mesh.geometry.dispose();
+                if (Array.isArray(mesh.material)) mesh.material.forEach(material => material.dispose());
+                else mesh.material.dispose();
+            });
+            avatarPreviewGroup.clear();
+            avatarPreviewMeshes = {};
+            const assignments = getAvatarEditorAssignments();
+            const entries = Object.entries(assignments).filter(([, name]) => name && itemsInScene[name]);
+            const bodyName = assignments.BD;
+            const bodyItem = bodyName ? itemsInScene[bodyName] : null;
+            const origin = bodyItem?.mesh.position.clone()
+                || (entries[0] ? itemsInScene[entries[0][1]].mesh.position.clone() : new THREE.Vector3());
+            const inverseOriginRotation = bodyItem?.mesh.quaternion.clone().invert() || new THREE.Quaternion();
+            entries.forEach(([slot, name]) => {
+                const item = itemsInScene[name];
+                const source = item.mesh;
+                const previewMesh = new THREE.Mesh(source.geometry.clone(), source.material.clone());
+                previewMesh.position.copy(source.position).sub(origin).applyQuaternion(inverseOriginRotation);
+                const relativeRotation = inverseOriginRotation.clone().multiply(source.quaternion);
+                previewMesh.quaternion.copy(relativeRotation);
+                previewMesh.scale.copy(source.scale);
+                previewMesh.userData.avatarBasePosition = previewMesh.position.toArray();
+                previewMesh.userData.avatarBaseRotation = [previewMesh.rotation.x, previewMesh.rotation.y, previewMesh.rotation.z];
+                avatarPreviewGroup.add(previewMesh);
+                avatarPreviewMeshes[slot] = previewMesh;
+            });
+            const canvas = document.getElementById('avatar-preview');
+            const width = Math.max(1, canvas.clientWidth);
+            const height = Math.max(1, canvas.clientHeight);
+            avatarPreviewRenderer.setSize(width, height, false);
+            avatarPreviewCamera.aspect = width / height;
+            avatarPreviewCamera.updateProjectionMatrix();
+            avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+            document.getElementById('avatar-editor-status').textContent = entries.length
+                ? `${entries.length} R6 part${entries.length === 1 ? '' : 's'} in preview.`
+                : 'Assign scene parts to preview an avatar.';
+        }
+        function parseAvatarKeyframeCode(source) {
+            const code = source.trim()
+                .replace(/^AKFs\.keyframe\s*=\s*/, '')
+                .replace(/;\s*$/, '');
+            const parsed = {};
+            const partPattern = /(HD|RA|LA|BD|LL|RL)\s*:\s*\{/g;
+            let match;
+            while ((match = partPattern.exec(code))) {
+                const openIndex = match.index + match[0].lastIndexOf('{');
+                let depth = 0;
+                let closeIndex = -1;
+                for (let index = openIndex; index < code.length; index += 1) {
+                    if (code[index] === '{') depth += 1;
+                    if (code[index] === '}') {
+                        depth -= 1;
+                        if (depth === 0) {
+                            closeIndex = index;
+                            break;
+                        }
+                    }
+                }
+                if (closeIndex < 0) throw new Error(`Missing closing brace for ${match[1]}`);
+                if (parsed[match[1]]) throw new Error(`Duplicate animation for ${match[1]}`);
+                const body = code.slice(openIndex + 1, closeIndex);
+                const positionText = body.match(/(?:^|,)\s*Pos\s*:\s*([\s\S]*?)(?=,\s*Rot\s*:|$)/i)?.[1];
+                const rotationText = body.match(/(?:^|,)\s*Rot\s*:\s*([\s\S]*?)\s*$/i)?.[1];
+                if (!positionText && !rotationText) throw new Error(`${match[1]} needs a Pos or Rot track`);
+                parsed[match[1]] = {};
+                if (positionText) parsed[match[1]].Pos = parseAvatarAnimationTrack(positionText, false);
+                if (rotationText) parsed[match[1]].Rot = parseAvatarAnimationTrack(rotationText, true);
+                partPattern.lastIndex = closeIndex + 1;
+            }
+            if (!Object.keys(parsed).length) {
+                throw new Error('No body part keyframes found. Use HD, RA, LA, BD, LL, or RL.');
+            }
+            const remainder = code.replace(partPattern, '').replace(/[{}\s,]/g, '');
+            if (remainder && !Object.keys(parsed).length) throw new Error('Could not parse keyframe data');
+            return parsed;
+        }
+        function parseSavedAvatarEmotes(emotes) {
+            return emotes.flatMap(emote => {
+                if (!emote || typeof emote.name !== 'string' || typeof emote.code !== 'string') return [];
+                try {
+                    return [{ name: emote.name, animation: parseAvatarKeyframeCode(emote.code) }];
+                } catch (error) {
+                    appendConsole('warn', `Saved emote "${emote.name}" was skipped: ${error.message}`);
+                    return [];
+                }
+            });
+        }
+        function parseAvatarAnimationTrack(source, isRotation) {
+            const match = source.trim().match(/^\s*(\{[^{}]+\})_(\{[^{}]+\})_(?:T)?(\d+)\s*$/i);
+            if (!match) throw new Error('Each track must be {start}_{end}_milliseconds');
+            const duration = Number(match[3]);
+            if (!Number.isSafeInteger(duration) || duration < 1 || duration > 600000) {
+                throw new Error('Keyframe time must be between 1 and 600000 milliseconds');
+            }
+            return {
+                from: parseAvatarVector(match[1], isRotation),
+                to: parseAvatarVector(match[2], isRotation),
+                duration
+            };
+        }
+        function parseAvatarVector(source, isRotation) {
+            const tokens = source.slice(1, -1).split(',').map(token => token.trim());
+            if (tokens.length !== 3) throw new Error('Each keyframe vector needs X, Y, and Z');
+            const axes = { X: 0, Y: 1, Z: 2 };
+            const values = [0, 0, 0];
+            const seen = new Set();
+            tokens.forEach(token => {
+                const match = token.match(/^([XYZ])(?:([+-])(\d+(?:\.\d+)?))?$/i);
+                if (!match) throw new Error(`Invalid keyframe component "${token}"`);
+                const axis = match[1].toUpperCase();
+                if (seen.has(axis)) throw new Error(`Duplicate ${axis} component`);
+                seen.add(axis);
+                const delta = Number(match[3] || 0) * (match[2] === '-' ? -1 : 1);
+                values[axes[axis]] = isRotation ? THREE.MathUtils.degToRad(delta) : delta;
+            });
+            return values;
+        }
+        function previewAvatarAnimation() {
+            try {
+                const animations = parseAvatarKeyframeCode(document.getElementById('avatar-animation-code').value);
+                const assignments = getAvatarEditorAssignments();
+                const tracks = [];
+                Object.entries(animations).forEach(([slot, tracksForPart]) => {
+                    const mesh = avatarPreviewMeshes[slot];
+                    if (!mesh || !assignments[slot]) {
+                        throw new Error(`${avatarBodySlots.find(part => part.code === slot)?.label || slot} is not assigned`);
+                    }
+                    const basePosition = mesh.position.clone();
+                    const baseRotation = new THREE.Vector3(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+                    Object.entries(tracksForPart).forEach(([property, track]) => {
+                        const base = property === 'Pos' ? basePosition : baseRotation;
+                        const from = track.from.map((value, index) => base.getComponent(index) + value);
+                        const to = track.to.map((value, index) => base.getComponent(index) + value);
+                        tracks.push({ mesh, property, from, to, duration: track.duration });
+                    });
+                });
+                stopAvatarAnimationPreview();
+                avatarAnimationPreview = { tracks, startTime: performance.now(), duration: Math.max(...tracks.map(track => track.duration)) };
+                const status = document.getElementById('avatar-editor-status');
+                const tick = now => {
+                    if (!avatarAnimationPreview) return;
+                    const elapsed = now - avatarAnimationPreview.startTime;
+                    tracks.forEach(track => {
+                        const progress = Math.min(1, elapsed / track.duration);
+                        const vector = track.from.map((value, index) => THREE.MathUtils.lerp(value, track.to[index], progress));
+                        if (track.property === 'Pos') track.mesh.position.set(...vector);
+                        else track.mesh.rotation.set(vector[0], vector[1], vector[2]);
+                    });
+                    avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+                    if (elapsed < avatarAnimationPreview.duration) {
+                        avatarAnimationFrame = requestAnimationFrame(tick);
+                    } else {
+                        status.textContent = 'Animation preview finished.';
+                        stopAvatarAnimationPreview();
+                    }
+                };
+                status.textContent = `Previewing ${tracks.length} track${tracks.length === 1 ? '' : 's'}…`;
+                avatarAnimationFrame = requestAnimationFrame(tick);
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = error.message;
+                showToast(`Animation could not be previewed: ${error.message}`, 4000);
+            }
+        }
+        function stopAvatarAnimationPreview() {
+            if (avatarAnimationFrame) cancelAnimationFrame(avatarAnimationFrame);
+            avatarAnimationFrame = 0;
+            if (avatarAnimationPreview) {
+                avatarAnimationPreview.tracks.forEach(track => {
+                    if (track.property === 'Pos') track.mesh.position.set(...track.mesh.userData.avatarBasePosition);
+                    if (track.property === 'Rot') track.mesh.rotation.set(...track.mesh.userData.avatarBaseRotation);
+                });
+                avatarAnimationPreview = null;
+                if (avatarPreviewRenderer && avatarPreviewScene) {
+                    avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+                }
+            }
+        }
+        function collectAvatarParts(assignments = getAvatarEditorAssignments()) {
+            const assignedNames = Object.values(assignments).filter(Boolean);
+            if (!assignments.BD) throw new Error('Assign a scene object to Body before saving the avatar.');
+            if (new Set(assignedNames).size !== assignedNames.length) {
+                throw new Error('Each R6 body part must use a different scene object.');
+            }
+            const anchor = itemsInScene[assignments.BD]?.mesh;
+            if (!anchor) throw new Error('The selected Body object no longer exists.');
+            const inverseAnchorRotation = anchor.quaternion.clone().invert();
+            const parts = avatarBodySlots.flatMap(slot => {
+                const item = itemsInScene[assignments[slot.code]];
+                if (!item) return [];
+                const geometry = item.mesh.geometry;
+                const parameters = geometry?.parameters;
+                let shape;
+                let size;
+                let radialSegments;
+                if (geometry?.type === 'BoxGeometry' && parameters) {
+                    shape = 'box';
+                    size = [parameters.width, parameters.height, parameters.depth];
+                } else if (geometry?.type === 'CylinderGeometry' && parameters) {
+                    shape = 'cylinder';
+                    size = [parameters.radiusTop, parameters.radiusBottom, parameters.height];
+                    radialSegments = parameters.radialSegments;
+                } else {
+                    throw new Error(`${item.properties.Name} is not a supported box or cylinder body part.`);
+                }
+                const relativePosition = item.mesh.position.clone().sub(anchor.position).applyQuaternion(inverseAnchorRotation);
+                const relativeRotation = inverseAnchorRotation.clone().multiply(item.mesh.quaternion);
+                const rotation = new THREE.Euler().setFromQuaternion(relativeRotation, 'XYZ');
+                const material = Array.isArray(item.mesh.material) ? item.mesh.material[0] : item.mesh.material;
+                return [{
+                    name: item.properties.Name,
+                    bodyPart: slot.code,
+                    shape,
+                    position: [relativePosition.x, relativePosition.y, relativePosition.z],
+                    rotation: [rotation.x, rotation.y, rotation.z],
+                    scale: [item.mesh.scale.x, item.mesh.scale.y, item.mesh.scale.z],
+                    size,
+                    ...(radialSegments ? { radialSegments } : {}),
+                    color: item.properties.Color || `#${material.color.getHexString()}`,
+                    opacity: Number.isFinite(item.properties.Opacity) ? item.properties.Opacity : 1
+                }];
+            });
+            if (!parts.length) throw new Error('Assign at least one supported scene part to the R6 body.');
+            if (parts.some(part =>
+                [...part.position, ...part.rotation, ...part.scale, ...part.size].some(value => !Number.isFinite(value))
+                || [...part.position, ...part.rotation].some(value => Math.abs(value) > 10)
+                || part.scale.some(value => value < 0.05 || value > 5)
+                || part.size.some(value => value <= 0 || value > 8)
+                || !/^#[0-9a-f]{6}$/i.test(part.color)
+                || part.opacity < 0 || part.opacity > 1
+            )) {
+                throw new Error('Avatar parts must fit the supported position, size, scale, color, and opacity limits.');
+            }
+            return parts;
+        }
+        function saveNamedAvatarAnimation() {
+            const name = document.getElementById('avatar-animation-name').value.trim().slice(0, 32);
+            const code = document.getElementById('avatar-animation-code').value.trim();
+            if (!name) {
+                showToast('Enter an animation name before saving.', 3500);
+                return;
+            }
+            try {
+                const animation = parseAvatarKeyframeCode(code);
+                if (name.toLowerCase() === 'walk') {
+                    projectAvatarAnimation = code;
+                    projectAvatarEmotes = projectAvatarEmotes.filter(emote => emote.name.toLowerCase() !== 'walk');
+                } else {
+                    const existing = projectAvatarEmotes.findIndex(emote => emote.name.toLowerCase() === name.toLowerCase());
+                    const emote = { name, code };
+                    if (existing < 0) projectAvatarEmotes.push(emote);
+                    else projectAvatarEmotes[existing] = emote;
+                }
+                window.AKFs.keyframe = animation;
+                if (currentProjectAvatarProfile) {
+                    currentProjectAvatarProfile = {
+                        ...currentProjectAvatarProfile,
+                        animations: name.toLowerCase() === 'walk' ? animation : currentProjectAvatarProfile.animations,
+                        walkAnimation: name.toLowerCase() === 'walk' ? animation : currentProjectAvatarProfile.walkAnimation,
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                    localStorage.setItem('myscript2_avatar', JSON.stringify(currentProjectAvatarProfile));
+                }
+                scheduleAutoSave();
+                document.getElementById('avatar-editor-status').textContent =
+                    `${name === 'Walk' ? 'Walking animation' : `Emote "${name}"`} saved.`;
+                showToast(`${name} animation saved.`);
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = error.message;
+                showToast(`Animation could not be saved: ${error.message}`, 4000);
+            }
+        }
+        function saveAvatarFromScene() {
+            try {
+                const assignments = getAvatarEditorAssignments();
+                const parts = collectAvatarParts(assignments);
+                const code = document.getElementById('avatar-animation-code').value.trim();
+                const animations = code ? parseAvatarKeyframeCode(code) : {};
+
+                const profile = {
+                    version: 1,
+                    rig: 'R6',
+                    parts,
+                    animations,
+                    walkAnimation: animations,
+                    emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                };
+
+                const bodyPart = parts.find(p => p.bodyPart === 'BD');
+                const headPart = parts.find(p => p.bodyPart === 'HD');
+                const legPart = parts.find(p => p.bodyPart === 'LL') || parts.find(p => p.bodyPart === 'RL');
+
+                const configPayload = {
+                    shirtColor: bodyPart ? bodyPart.color : '#4b7bec',
+                    skinColor: headPart ? headPart.color : '#f4c29f',
+                    pantsColor: legPart ? legPart.color : '#2d3a4b',
+                    profile
+                };
+
+                projectAvatarAssignments = { ...assignments };
+                projectAvatarAnimation = code;
+                currentProjectAvatarProfile = profile;
+                window.AKFs.keyframe = animations;
+
+                localStorage.setItem('myscript2_avatar', JSON.stringify(profile));
+                localStorage.setItem('mycode_avatar_config', JSON.stringify(configPayload));
+                window.dispatchEvent(new Event('mycode:avatarUpdated'));
+                scheduleAutoSave();
+                setAvatarStatus(`Saved avatar with ${parts.length} part${parts.length === 1 ? '' : 's'}.`);
+            } catch (error) {
+                setAvatarStatus(error.message || 'Failed to save avatar.', true);
+            }
+        }
+        function loadSceneFromData(data) {
+            const savedItems = Array.isArray(data?.items)
+                ? data.items
+                : Array.isArray(data?.scene?.items)
+                    ? data.scene.items
+                    : null;
+            if (!savedItems) throw new Error('Project file must contain an items array.');
+            Object.keys(itemsInScene).forEach(name => {
+                if (name === 'Workspace') return;
+                const item = itemsInScene[name];
+                if (item.mesh) scene.remove(item.mesh);
+                if (item.body && world.bodies.includes(item.body)) world.removeBody(item.body);
+                itemsInExplorer[name]?.element?.remove();
+                delete itemsInExplorer[name];
+                delete itemsInScene[name];
+                delete items[name];
+            });
+            selectedInstanceName = null;
+            updatePropertiesPanel(null);
+            savedItems.forEach(savedItem => createSceneItem(savedItem.type, savedItem.properties));
+            editorTabs.length = 0;
+            activeScriptTabId = null;
+            editorTabIdCounter = 0;
+            if (Array.isArray(data.scripts || data.scene?.scripts)) {
+                (data.scripts || data.scene.scripts).forEach(savedScript => {
+                    editorTabs.push({
+                        id: `script-tab-${++editorTabIdCounter}`,
+                        fileName: savedScript.fileName || 'Script.js',
+                        content: savedScript.content || ''
+                    });
+                });
+            }
+            renderEditorTabs();
+            if (editorTabs.length) {
+                activeScriptTabId = editorTabs[0].id;
+                document.getElementById('script-textarea').value = editorTabs[0].content;
+            } else {
+                document.getElementById('script-textarea').value = '';
+            }
+            const guiHtml = data.guiHtml ?? data.scene?.guiHtml;
+            if (typeof guiHtml === 'string') {
+                document.getElementById('gui-html-editor').value = guiHtml;
+                document.getElementById('gui-enabled-toggle').checked = (data.guiEnabled ?? data.scene?.guiEnabled) !== false;
+            }
+            projectName = data.name || projectName;
+            document.getElementById('project-name-label').textContent = projectName;
+            scheduleAutoSave();
+        }
+        function importObjToScene(objData) {
+            // Placeholder for OBJ parsing and adding to scene
+            console.log('OBJ data received:', objData);
+            // Actual implementation would parse the OBJ and create corresponding 3D objects
+        }
+        function openScriptInEditor(scriptContent, fileName) {
+            const editor = document.getElementById('script-textarea');
+            editor.value = scriptContent;
+            // Optionally, you can set the filename somewhere in the UI
+            console.log(`Opened script: ${fileName}`);
+        }
+        function switchRibbonTab(tabId, buttonElement) {
+            document.querySelectorAll('.ribbon-tab').forEach(tab => tab.classList.remove('active'));
+            buttonElement.classList.add('active');
+            document.querySelectorAll('.ribbon-toolbar').forEach(toolbar => toolbar.classList.remove('active-view'));
+            document.getElementById(tabId).classList.add('active-view');
+        }
+        function resetCamera() {
+            camera.position.set(0, 10, 20);
+            camera.lookAt(0, 0, 0);
+            orbitControls.target.set(0, 0, 0);
+            orbitControls.update();
+            showToast('Camera reset');
+        }
+        function getPlayableAvatarProfile() {
+            try {
+                const profile = currentProjectAvatarProfile
+                    || JSON.parse(localStorage.getItem('myscript2_avatar') || 'null');
+                const valid = profile?.version === 1
+                    && Array.isArray(profile.parts)
+                    && profile.parts.length > 0
+                    && profile.parts.length <= 20
+                    && profile.parts.every(part =>
+                        (part.shape === 'box' || part.shape === 'cylinder')
+                        && ['position', 'rotation', 'scale', 'size'].every(key =>
+                            Array.isArray(part[key]) && part[key].length === 3 && part[key].every(Number.isFinite)
+                        )
+                        && /^#[0-9a-f]{6}$/i.test(part.color)
+                    );
+                return valid ? profile : null;
+            } catch (error) {
+                console.warn('Saved avatar could not be loaded:', error);
+                return null;
+            }
+        }
+        function preparePlayableCharacter(spawn) {
+            if (!playerRuntime) {
+                playerBody = new CANNON.Body({ mass: 12, fixedRotation: true, material: playerMaterial });
+                playerBody.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 1.5, 0.5)));
+                playerBody.linearDamping = 0.05;
+                playerMesh = window.MyCodeCharacter
+                    ? window.MyCodeCharacter.buildAvatarMesh()
+                    : new THREE.Mesh(new THREE.BoxGeometry(1, 3, 1), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+                const avatar = getPlayableAvatarProfile();
+                if (avatar) {
+                    playerBody.shapes = [];
+                    playerBody.shapeOffsets = [];
+                    playerBody.shapeOrientations = [];
+                    playerMesh.material.visible = false;
+                    for (const part of avatar.parts) {
+                        const geometry = part.shape === 'cylinder'
+                            ? new THREE.CylinderGeometry(...part.size, part.radialSegments || 8)
+                            : new THREE.BoxGeometry(...part.size);
+                        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+                            color: part.color,
+                            transparent: Number.isFinite(part.opacity) && part.opacity < 1,
+                            opacity: Number.isFinite(part.opacity) ? part.opacity : 1
+                        }));
+                        mesh.position.set(...part.position);
+                        mesh.rotation.set(...part.rotation);
+                        mesh.scale.set(...part.scale);
+                        mesh.userData.bodyPart = part.bodyPart;
+                        playerMesh.add(mesh);
+                        playerBody.addShape(
+                            new CANNON.Box(new CANNON.Vec3(part.size[0] / 2, part.size[1] / 2, part.size[2] / 2)),
+                            new CANNON.Vec3(...part.position)
+                        );
+                    }
+                }
+                playerAvatarAnimator = avatar
+                    ? window.MyCodeCharacter?.createAvatarAnimator(playerMesh, avatar) || null
+                    : null;
+                playerRuntime = window.MyCodeCharacter?.createCharacterRuntime({
+                    scene,
+                    camera,
+                    world,
+                    body: playerBody,
+                    mesh: playerMesh,
+                    spawnPosition: spawn,
+                    getYaw: () => playerYaw,
+                    domElement: renderer.domElement
+                }) || null;
+                if (!playerRuntime) {
+                    scene.add(playerMesh);
+                    playerMesh.position.set(spawn.x, spawn.y, spawn.z);
+                }
+            }
+            playerBody.position.set(spawn.x, spawn.y, spawn.z);
+            playerBody.velocity.set(0, 0, 0);
+            playerBody.angularVelocity.set(0, 0, 0);
+            playerBody.quaternion.setFromEuler(0, playerYaw, 0);
+            playerBody.wakeUp();
+            playerMesh.visible = true;
+            if (playerRuntime?.hud?.hud) playerRuntime.hud.hud.style.display = 'grid';
+            if (!world.bodies.includes(playerBody)) world.addBody(playerBody);
+        }
+        function startPlayableCharacter() {
+            const spawnMarker = Object.values(itemsInScene).find(item => item?.type === 'Spawn' && item.mesh);
+            const position = spawnMarker?.mesh.position || new THREE.Vector3(20, 3, 0);
+            playerYaw = spawnMarker?.mesh.rotation.y || 0;
+            preparePlayableCharacter({ x: position.x, y: position.y + 1.5, z: position.z });
+            renderer.domElement.focus();
+        }
+        function stopPlayableCharacter() {
+            if (!playerBody || !playerMesh) return;
+            if (world.bodies.includes(playerBody)) world.removeBody(playerBody);
+            playerMesh.visible = false;
+            if (playerRuntime?.hud?.hud) playerRuntime.hud.hud.style.display = 'none';
+            Object.keys(playerKeys).forEach(key => { playerKeys[key] = false; });
+        }
+        function isPlayableCharacterGrounded() {
+            if (!playerBody) return false;
+            const from = new CANNON.Vec3(playerBody.position.x, playerBody.position.y - 1.45, playerBody.position.z);
+            const to = new CANNON.Vec3(playerBody.position.x, playerBody.position.y - 1.8, playerBody.position.z);
+            let grounded = false;
+            world.raycastAll(from, to, { skipBackfaces: true }, result => {
+                if (result.body !== playerBody && result.hitNormalWorld.y > 0.5) grounded = true;
+            });
+            return grounded;
+        }
+        function updatePlayableCharacter(delta) {
+            if (!playerBody || !playerRuntime) return;
+            const moving = playerKeys.w || playerKeys.s;
+            playerRuntime.updateStamina(delta, playerKeys.shift && moving);
+            if (playerKeys.a) playerYaw += 2.4 * delta;
+            if (playerKeys.d) playerYaw -= 2.4 * delta;
+            const grounded = isPlayableCharacterGrounded();
+            const movementForce = (grounded ? 28 : 12) * playerRuntime.speedMultiplier;
+            const forwardX = Math.sin(playerYaw);
+            const forwardZ = Math.cos(playerYaw);
+            if (playerKeys.w) {
+                playerBody.velocity.x += forwardX * movementForce * delta;
+                playerBody.velocity.z += forwardZ * movementForce * delta;
+            }
+            if (playerKeys.s) {
+                playerBody.velocity.x -= forwardX * movementForce * delta;
+                playerBody.velocity.z -= forwardZ * movementForce * delta;
+            }
+            playerBody.quaternion.setFromEuler(0, playerYaw, 0);
+            playerMesh.rotation.y = playerYaw;
+            if (playerKeys.spacePressed || (grounded && playerKeys.space)) {
+                playerBody.velocity.y = 15;
+                playerKeys.hasJumped = true;
+                playerKeys.spacePressed = false;
+            }
+            if (playerKeys.space && playerKeys.hasJumped) {
+                playerBody.velocity.y = Math.max(playerBody.velocity.y, 8);
+            }
+            if (grounded) playerKeys.hasJumped = false;
+            playerAvatarAnimator?.update(delta, grounded && moving
+                && Math.hypot(playerBody.velocity.x, playerBody.velocity.z) > 0.2);
+            playerRuntime.update();
+        }
+        function capturePlaySnapshot() {
+            playSnapshot = Object.keys(itemsInScene)
+                .filter(name => itemsInScene[name] && itemsInScene[name].mesh)
+                .map(name => {
+                    const item = itemsInScene[name];
+                    const mesh = item.mesh;
+                    const body = item.body;
+                    return {
+                        name,
+                        item,
+                        position: mesh.position.clone(),
+                        rotation: mesh.rotation.clone(),
+                        scale: mesh.scale.clone(),
+                        quaternion: body ? body.quaternion.clone() : new CANNON.Quaternion(),
+                        velocity: body ? body.velocity.clone() : new CANNON.Vec3(0, 0, 0),
+                        angularVelocity: body ? body.angularVelocity.clone() : new CANNON.Vec3(0, 0, 0),
+                        bodyMass: body ? body.mass : 0,
+                        visible: mesh.visible
+                    };
+                });
+        }
+
+        function resetSceneToPlaySnapshot() {
+            playSnapshot.forEach(entry => {
+                const { item, position, rotation, scale, quaternion, velocity, angularVelocity, visible } = entry;
+                const mesh = item.mesh;
+                if (!mesh) return;
+                mesh.position.copy(position);
+                mesh.rotation.copy(rotation);
+                mesh.scale.copy(scale);
+                mesh.visible = visible;
+                if (item.body) {
+                    item.body.position.copy(position);
+                    item.body.quaternion.copy(quaternion);
+                    item.body.velocity.copy(velocity);
+                    item.body.angularVelocity.copy(angularVelocity);
+                    item.body.mass = entry.bodyMass;
+                    item.body.updateMassProperties();
+                    item.body.aabbNeedsUpdate = true;
+                    item.body.sleepState = 0;
+                }
+                if (item.properties) {
+                    item.properties.Position = { X: position.x, Y: position.y, Z: position.z };
+                    item.properties.Rotation = { X: rotation.x, Y: rotation.y, Z: rotation.z };
+                    item.properties.Enabled = visible;
+                }
+            });
+            updatePropertiesPanel(getSelectedItem());
+        }
+
+        function togglePlayMode() {
+            if (!currentPlayMode) {
+                clearTimeout(autoSaveTimer);
+                saveProject();
+            }
+            currentPlayMode = !currentPlayMode;
+            document.body.classList.toggle('simulation-running', currentPlayMode);
+            const playButton = document.getElementById('btn-play');
+            if (currentPlayMode) {
+                document.getElementById('workspace-status').textContent = 'Running · Play Test';
+                capturePlaySnapshot();
+                switchStudioMode('sim');
+                playCameraSnapshot = {
+                    position: camera.position.clone(),
+                    quaternion: camera.quaternion.clone(),
+                    target: orbitControls.target.clone()
+                };
+                orbitControls.enabled = false;
+                if (transformControls) {
+                    transformControls.detach();
+                    transformControls.visible = false;
+                }
+                startPlayableCharacter();
+                playButton.textContent = '⏸ Stop';
+                playButton.classList.add('active-play');
+                playButton.style.backgroundColor = 'var(--danger-red)';
+                showToast('Play mode activated');
+            } else {
+                document.getElementById('workspace-status').textContent = 'Editing · 3D View';
+                resetSceneToPlaySnapshot();
+                stopPlayableCharacter();
+                orbitControls.enabled = true;
+                if (playCameraSnapshot) {
+                    camera.position.copy(playCameraSnapshot.position);
+                    camera.quaternion.copy(playCameraSnapshot.quaternion);
+                    orbitControls.target.copy(playCameraSnapshot.target);
+                    orbitControls.update();
+                    playCameraSnapshot = null;
+                }
+                if (transformControls && selectedInstanceName && itemsInScene[selectedInstanceName]?.mesh) {
+                    transformControls.attach(itemsInScene[selectedInstanceName].mesh);
+                    transformControls.visible = true;
+                    transformControls.setMode(activeGizmoMode === 'rotate' ? 'rotate' : activeGizmoMode === 'scale' ? 'scale' : 'translate');
+                }
+                playButton.textContent = '▶ Play';
+                playButton.classList.remove('active-play');
+                playButton.style.backgroundColor = '';
+                showToast('Play mode stopped');
+            }
+        }
+        function setActiveGizmoMode(mode) {
+            activeGizmoMode = mode;
+            const buttons = document.querySelectorAll('.studio-btn');
+            buttons.forEach(btn => {
+                const matches = btn.onclick && btn.onclick.toString().includes('setActiveGizmoMode');
+                if (matches) {
+                    const keepsMode = btn.onclick.toString().includes(`'${mode}'`);
+                    btn.classList.toggle('active-tool', keepsMode);
+                }
+            });
+            if (transformControls) {
+                transformControls.setMode(mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'translate');
+            }
+            console.log(`Gizmo mode set to: ${mode}`);
+            showToast(`Gizmo: ${mode}`);
+        }
+        function selectGizmoTool(mode, button) {
+            document.querySelectorAll('#viewport-tools .studio-btn').forEach(tool => tool.classList.remove('active-tool'));
+            button.classList.add('active-tool');
+            if (mode === 'select') {
+                if (transformControls) transformControls.detach();
+                return;
+            }
+            setActiveGizmoMode(mode);
+        }
+        function toggleViewportHelper(helper) {
+            const target = helper === 'grid' ? grid : helper === 'axes' ? axesHelper : null;
+            if (!target) return;
+            target.visible = !target.visible;
+            showToast(`${helper === 'grid' ? 'Grid' : 'Axes'} ${target.visible ? 'shown' : 'hidden'}`);
+        }
+        function runSimulation() {
+            if (!currentPlayMode) togglePlayMode();
+        }
+        function stopSimulation() {
+            if (currentPlayMode) togglePlayMode();
+        }
+        function createItemGeometry(type, size) {
+            if (type === 'Box') return new THREE.BoxGeometry(1, 1, 1);
+            if (type === 'Sphere') return new THREE.SphereGeometry(0.5, 24, 16);
+            if (type === 'Cylinder' || type === 'Character' || type === 'Spawn') {
+                return new THREE.CylinderGeometry(0.5, 0.5, 1, type === 'Spawn' ? 8 : 16);
+            }
+            if (type === 'Cone') return new THREE.ConeGeometry(0.5, 1, 16);
+            return new THREE.BoxGeometry(size.X, size.Y, size.Z);
+        }
+        function createUniqueSceneItemName(type) {
+            let name;
+            do {
+                sceneItemIdCounter += 1;
+                name = `${type}_${Date.now()}_${sceneItemIdCounter}`;
+            } while (itemsInScene[name]);
+            return name;
+        }
+        function updateBodyShape(item) {
+            if (!item.body) return;
+            const size = item.properties.Size;
+            item.body.shapes = [];
+            item.body.shapeOffsets = [];
+            item.body.shapeOrientations = [];
+            item.body.addShape(new CANNON.Box(new CANNON.Vec3(
+                Math.max(0.01, size.X / 2),
+                Math.max(0.01, size.Y / 2),
+                Math.max(0.01, size.Z / 2)
+            )));
+            item.body.updateMassProperties();
+            item.body.updateBoundingRadius();
+            item.body.aabbNeedsUpdate = true;
+        }
+        function syncItemProperties(item) {
+            const { mesh, body, properties } = item;
+            if (!mesh || !properties) return;
+            properties.Position = { X: mesh.position.x, Y: mesh.position.y, Z: mesh.position.z };
+            properties.Rotation = { X: mesh.rotation.x, Y: mesh.rotation.y, Z: mesh.rotation.z };
+            if (body && body.mass > 0) {
+                body.position.copy(mesh.position);
+                body.quaternion.setFromEuler(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+            }
+        }
+        function applyItemProperties(item, rebuildGeometry = false) {
+            const { mesh, body, properties } = item;
+            if (!mesh || !properties) return;
+            mesh.position.set(properties.Position.X, properties.Position.Y, properties.Position.Z);
+            mesh.rotation.set(properties.Rotation.X, properties.Rotation.Y, properties.Rotation.Z);
+            mesh.visible = properties.Enabled !== false;
+            mesh.scale.set(properties.Size.X, properties.Size.Y, properties.Size.Z);
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach(material => {
+                if (!material) return;
+                material.color?.set(properties.Color || '#8B4513');
+                material.opacity = Number.isFinite(properties.Opacity) ? properties.Opacity : 1;
+                material.transparent = properties.Transparent === true || material.opacity < 1;
+                material.needsUpdate = true;
+            });
+            if (rebuildGeometry) {
+                mesh.geometry.dispose();
+                mesh.geometry = createItemGeometry(item.type, properties.Size);
+                if (mesh.userData.selectionOutline) {
+                    mesh.userData.selectionOutline.geometry.dispose();
+                    mesh.userData.selectionOutline.geometry = new THREE.EdgesGeometry(mesh.geometry);
+                }
+            }
+            if (body) {
+                body.position.copy(mesh.position);
+                body.quaternion.setFromEuler(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+                body.mass = Math.max(0, Number(properties.Mass) || 0);
+                body.material = body.mass > 0 ? objectMaterial : groundMaterial;
+                body.updateMassProperties();
+                body.aabbNeedsUpdate = true;
+                body.wakeUp();
+                updateBodyShape(item);
+            }
+            scheduleAutoSave();
+        }
+        function createSceneItem(type, savedProperties = null) {
+            const normalizedType = type === 'Block' ? 'Box' : type === 'CharPart' ? 'Spawn' : type;
+            if (!['Box', 'Sphere', 'Cylinder', 'Cone', 'Character', 'Spawn'].includes(normalizedType)) {
+                throw new Error(`Unsupported scene object type: ${type}`);
+            }
+            const defaults = {
+                Name: createUniqueSceneItemName(normalizedType),
+                Position: { X: 0, Y: 5, Z: 0 },
+                Rotation: { X: 0, Y: 0, Z: 0 },
+                Size: normalizedType === 'Character' ? { X: 1, Y: 1.8, Z: 1 }
+                    : normalizedType === 'Spawn' ? { X: 1, Y: 1.6, Z: 1 }
+                    : { X: 1, Y: 1, Z: 1 },
+                Mass: normalizedType === 'Box' || ['Sphere', 'Cylinder', 'Cone'].includes(normalizedType) ? 1 : 0,
+                Friction: defualtFriction,
+                Color: normalizedType === 'Character' ? '#4da3ff'
+                    : normalizedType === 'Spawn' ? '#64b5f6' : '#8B4513',
+                Opacity: 1,
+                Transparent: false,
+                Enabled: true
+            };
+            const properties = {
+                ...defaults,
+                ...(savedProperties || {}),
+                Position: { ...defaults.Position, ...(savedProperties?.Position || {}) },
+                Rotation: { ...defaults.Rotation, ...(savedProperties?.Rotation || {}) },
+                Size: { ...defaults.Size, ...(savedProperties?.Size || {}) }
+            };
+            const itemType = normalizedType === 'Box' ? 'Block' : normalizedType;
+            const mesh = new THREE.Mesh(
+                createItemGeometry(normalizedType, properties.Size),
+                new THREE.MeshStandardMaterial({ color: properties.Color })
+            );
+            mesh.userData.instanceName = properties.Name;
+            mesh.userData.itemType = itemType;
+            const bodyMass = Math.max(0, Number(properties.Mass) || 0);
+            const body = new CANNON.Body({
+                mass: bodyMass,
+                material: bodyMass > 0 ? objectMaterial : groundMaterial
+            });
+            body.linearDamping = 0.1;
+            body.angularDamping = 0.2;
+            const item = { type: itemType, mesh, body, properties };
+            applyItemProperties(item);
+            updateBodyShape(item);
+            scene.add(mesh);
+            world.addBody(body);
+            itemsInScene[properties.Name] = item;
+            items[properties.Name] = item;
+            addInstanceToExplorer(properties.Name, itemType, item);
+            return item;
+        }
+        function addPrimitive(type) {
+            if (currentPlayMode) return;
+            const item = createSceneItem(type);
+            selectedInstanceName = item.properties.Name;
+            selectInstanceInExplorer(selectedInstanceName);
+            scheduleAutoSave();
+            showToast(`${item.type} added to scene`);
+        }
+        function duplicateSelected() {
+            if (!selectedInstanceName || !itemsInScene[selectedInstanceName]) {
+                showToast('Select an item to duplicate', 2000);
+                return;
+            }
+            const source = itemsInScene[selectedInstanceName];
+            const properties = JSON.parse(JSON.stringify(source.properties));
+            properties.Name = `${source.type || 'Item'}_${Date.now()}`;
+            properties.Position.X += 1.5;
+            properties.Position.Y += 0.5;
+            properties.Position.Z += 1.5;
+            const clonedItem = createSceneItem(source.type, properties);
+            const copyName = clonedItem.properties.Name;
+            selectedInstanceName = copyName;
+            selectInstanceInExplorer(copyName);
+            scheduleAutoSave();
+            showToast(`Duplicated ${selectedInstanceName}`);
+        }
+        function addNewScriptInstance(fileName = 'NewScript.js', scriptText = '// Start coding here\n') {
+            const tabId = `script-tab-${++editorTabIdCounter}`;
+            const tab = { id: tabId, fileName, content: scriptText };
+            editorTabs.push(tab);
+            activeScriptTabId = tabId;
+            renderEditorTabs();
+            openScriptInEditor(scriptText, fileName, tabId);
+            scheduleAutoSave();
+            showToast(`Opened ${fileName}`);
+        }
+        function renderEditorTabs() {
+            const tabBar = document.getElementById('editor-tabs-bar');
+            tabBar.innerHTML = '';
+            editorTabs.forEach(tab => {
+                const button = document.createElement('div');
+                button.className = 'editor-tab' + (tab.id === activeScriptTabId ? ' active' : '');
+                button.textContent = tab.fileName;
+                button.onclick = () => {
+                    activeScriptTabId = tab.id;
+                    renderEditorTabs();
+                    openScriptInEditor(tab.content, tab.fileName, tab.id);
+                };
+                const close = document.createElement('span');
+                close.className = 'close-tab';
+                close.textContent = '×';
+                close.onclick = (event) => {
+                    event.stopPropagation();
+                    const index = editorTabs.findIndex(t => t.id === tab.id);
+                    if (index >= 0) {
+                        editorTabs.splice(index, 1);
+                        if (editorTabs.length === 0) {
+                            document.getElementById('editor-container').style.display = 'none';
+                            activeScriptTabId = null;
+                            document.getElementById('script-textarea').value = '';
+                        } else {
+                            activeScriptTabId = editorTabs[0].id;
+                            renderEditorTabs();
+                            openScriptInEditor(editorTabs[0].content, editorTabs[0].fileName, editorTabs[0].id);
+                        }
+                    }
+                };
+                button.appendChild(close);
+                tabBar.appendChild(button);
+            });
+        }
+        function handleEditorKeys(event) {
+            const editor = document.getElementById('script-textarea');
+            if (event.key === 'Tab') {
+                event.preventDefault();
+                const start = editor.selectionStart;
+                const end = editor.selectionEnd;
+                const indent = '    ';
+                editor.setRangeText(indent, start, end, 'end');
+                return;
+            }
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                exportDataMatrix();
+            }
+        }
+        function handleEditorInput(event) {
+            const currentTab = editorTabs.find(tab => tab.id === activeScriptTabId);
+            if (currentTab) {
+                currentTab.content = event.target.value;
+                scheduleAutoSave();
+            }
+        }
+        function openScriptInEditor(scriptContent, fileName, tabId = activeScriptTabId) {
+            const editor = document.getElementById('script-textarea');
+            const editorContainer = document.getElementById('editor-container');
+            editor.value = scriptContent || '';
+            editorContainer.style.display = 'flex';
+            activeScriptTabId = tabId;
+            const currentTab = editorTabs.find(tab => tab.id === tabId);
+            if (currentTab) {
+                currentTab.fileName = fileName;
+                currentTab.content = scriptContent || '';
+            }
+            renderEditorTabs();
+        }
+        keyinput = null;
+        document.addEventListener('keydown', (event) => {
+            if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA')) {
+                if (event.target.id === 'console-input' && (event.key === 'Enter' || event.key === 'NumpadEnter')) {
+                    runConsoleCommand();
+                }
+                return;
+            }
+            if (currentPlayMode) {
+                if (event.code === 'Escape') {
+                    togglePlayMode();
+                    return;
+                }
+                const key = event.key.toLowerCase();
+                if (['w', 'a', 's', 'd', 'shift'].includes(key)) {
+                    playerKeys[key] = true;
+                    event.preventDefault();
+                } else if (event.code === 'Space') {
+                    if (!event.repeat) playerKeys.spacePressed = true;
+                    playerKeys.space = true;
+                    event.preventDefault();
+                }
+                return;
+            }
+            if (!selectedInstanceName || !itemsInScene[selectedInstanceName]) {
+                return;
+            }
+            const selectedItem = itemsInScene[selectedInstanceName];
+            const amount = 0.25;
+            let moved = false;
+            if (event.key === 'ArrowUp' || event.key === 'w') {
+                selectedItem.mesh.position.z -= amount;
+                moved = true;
+            } else if (event.key === 'ArrowDown' || event.key === 's') {
+                selectedItem.mesh.position.z += amount;
+                moved = true;
+            } else if (event.key === 'ArrowLeft' || event.key === 'a') {
+                selectedItem.mesh.position.x -= amount;
+                moved = true;
+            } else if (event.key === 'ArrowRight' || event.key === 'd') {
+                selectedItem.mesh.position.x += amount;
+                moved = true;
+            }
+            if (moved && selectedItem.body) {
+                selectedItem.body.position.copy(selectedItem.mesh.position);
+            }
+            if (selectedItem.properties && selectedItem.properties.Position) {
+                selectedItem.properties.Position = {
+                    X: selectedItem.mesh.position.x,
+                    Y: selectedItem.mesh.position.y,
+                    Z: selectedItem.mesh.position.z
+                };
+                updatePropertiesPanel(selectedItem);
+            }
+        });
+        document.addEventListener('keyup', event => {
+            const key = event.key.toLowerCase();
+            if (key in playerKeys) playerKeys[key] = false;
+            if (event.code === 'Space') {
+                playerKeys.space = false;
+                playerKeys.hasJumped = false;
+            }
+        });
+        window.addEventListener('blur', () => {
+            Object.keys(playerKeys).forEach(key => { playerKeys[key] = false; });
+        });
+        function deleteSelected() {
+            const selectedItem = selectedInstanceName ? itemsInScene[selectedInstanceName] : null;
+            if (selectedItem) {
+                const selectedName = selectedInstanceName;
+                if (selectedItem.mesh) {
+                    scene.remove(selectedItem.mesh);
+                }
+                if (selectedItem.body) {
+                    world.removeBody(selectedItem.body);
+                }
+                delete itemsInScene[selectedName];
+                delete items[selectedName];
+                const explorerEntry = itemsInExplorer[selectedName];
+                if (explorerEntry && explorerEntry.element) {
+                    explorerEntry.element.remove();
+                }
+                delete itemsInExplorer[selectedName];
+                selectedInstanceName = null;
+                if (transformControls) {
+                    transformControls.detach();
+                    transformControls.visible = false;
+                }
+                updatePropertiesPanel(null);
+                scheduleAutoSave();
+                showToast(`Deleted ${selectedName}`);
+            } else {
+                showToast('No item selected to delete', 2000);
+            }
+        }
+        function updatePropertiesPanel(selectedItem) {
+            const propertiesTable = document.getElementById('properties-table');
+            propertiesTable.innerHTML = '';
+            if (!selectedItem || !selectedItem.properties) {
+                propertiesTable.innerHTML = '<tr><td colspan="2" style="padding:8px;color:#aaa;">No item selected</td></tr>';
+                return;
+            }
+            for (const prop in selectedItem.properties) {
+                const row = document.createElement('tr');
+                const nameCell = document.createElement('td');
+                nameCell.textContent = prop;
+                const valueCell = document.createElement('td');
+                const value = selectedItem.properties[prop];
+                if (value && typeof value === 'object' && 'X' in value && 'Y' in value && 'Z' in value) {
+                    const vectorWrap = document.createElement('div');
+                    vectorWrap.className = 'vector3-row';
+                    ['X', 'Y', 'Z'].forEach(axis => {
+                        const input = document.createElement('input');
+                        input.type = 'number';
+                        input.step = '0.1';
+                        input.value = value[axis];
+                        input.onchange = (e) => {
+                            const nextValue = Number(e.target.value);
+                            if (!Number.isFinite(nextValue)) {
+                                e.target.value = selectedItem.properties[prop][axis];
+                                return;
+                            }
+                            selectedItem.properties[prop][axis] = nextValue;
+                            if (prop === 'Position' || prop === 'Rotation' || prop === 'Size') {
+                                applyItemProperties(selectedItem, prop === 'Size');
+                            } else {
+                                scheduleAutoSave();
+                            }
+                            showToast(`Property ${prop}.${axis} updated`);
+                        };
+                        vectorWrap.appendChild(input);
+                    });
+                    valueCell.appendChild(vectorWrap);
+                } else if (typeof value === 'boolean') {
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.checked = value;
+                    input.onchange = (e) => {
+                        selectedItem.properties[prop] = e.target.checked;
+                        if (prop === 'Enabled' && selectedItem.mesh) selectedItem.mesh.visible = e.target.checked;
+                        if (prop === 'Transparent') applyItemProperties(selectedItem);
+                        scheduleAutoSave();
+                        showToast(`Property ${prop} updated`);
+                    };
+                    valueCell.appendChild(input);
+                } else {
+                    const input = document.createElement('input');
+                    if (typeof value === 'number') {
+                        input.type = 'number';
+                        input.step = prop === 'Opacity' ? '0.05' : 'any';
+                        if (prop === 'Opacity') {
+                            input.min = '0';
+                            input.max = '1';
+                        }
+                    }
+                    input.value = value;
+                    input.onchange = (e) => {
+                        const nextValue = e.target.value;
+                        const normalizedValue = Number.isFinite(Number(nextValue)) && nextValue !== '' ? Number(nextValue) : nextValue;
+                        if (input.type === 'number' && !Number.isFinite(Number(nextValue))) {
+                            e.target.value = selectedItem.properties[prop];
+                            return;
+                        }
+                        if (prop === 'Opacity' && (normalizedValue < 0 || normalizedValue > 1)) {
+                            e.target.value = selectedItem.properties[prop];
+                            showToast('Opacity must be between 0 and 1', 2500);
+                            return;
+                        }
+                        if (prop === 'Name' && typeof normalizedValue === 'string' && normalizedValue.trim()) {
+                            const oldName = selectedItem.properties[prop];
+                            const newName = normalizedValue.trim();
+                            if (oldName !== newName && newName !== '') {
+                                const oldExplorer = itemsInExplorer[oldName];
+                                if (oldExplorer && oldExplorer.element) {
+                                    oldExplorer.element.textContent = newName;
+                                }
+                                delete itemsInExplorer[oldName];
+                                if (items[oldName]) {
+                                    items[newName] = items[oldName];
+                                    delete items[oldName];
+                                }
+                                delete itemsInScene[oldName];
+                                itemsInScene[newName] = selectedItem;
+                                selectedItem.properties[prop] = newName;
+                                selectedInstanceName = newName;
+                                if (oldExplorer) {
+                                    itemsInExplorer[newName] = oldExplorer;
+                                }
+                                selectInstanceInExplorer(newName);
+                                scheduleAutoSave();
+                                return;
+                            }
+                        }
+                        selectedItem.properties[prop] = normalizedValue;
+                        if (prop === 'Color' && selectedItem.mesh && selectedItem.mesh.material?.color) {
+                            selectedItem.mesh.material.color.set(nextValue);
+                            if (selectedItem.mesh.userData.previousMaterial) {
+                                selectedItem.mesh.userData.previousMaterial.color = selectedItem.mesh.material.color.getHex();
+                            }
+                        }
+                        if (prop === 'Opacity' || prop === 'Transparent' || prop === 'Color' || prop === 'Mass') {
+                            applyItemProperties(selectedItem);
+                        } else {
+                            scheduleAutoSave();
+                        }
+                        showToast(`Property ${prop} updated`);
+                    };
+                    valueCell.appendChild(input);
+                }
+                row.appendChild(nameCell);
+                row.appendChild(valueCell);
+                propertiesTable.appendChild(row);
+            }
+        }
+        function selectInstanceInExplorer(instanceName) {
+            selectedInstanceName = instanceName;
+            document.querySelectorAll('.explorer-item').forEach(item => item.classList.remove('selected'));
+            const selectedItem = itemsInExplorer[instanceName];
+            if (selectedItem && selectedItem.element) {
+                selectedItem.element.classList.add('selected');
+            }
+            syncSelectionHighlight();
+            if (instanceName && itemsInScene[instanceName]) {
+                itemsInScene[instanceName].selected = true;
+                updatePropertiesPanel(itemsInScene[instanceName]);
+                if (transformControls && itemsInScene[instanceName].mesh) {
+                    transformControls.attach(itemsInScene[instanceName].mesh);
+                    transformControls.visible = true;
+                    transformControls.setMode(activeGizmoMode === 'rotate' ? 'rotate' : activeGizmoMode === 'scale' ? 'scale' : 'translate');
+                }
+            } else if (transformControls) {
+                transformControls.detach();
+                transformControls.visible = false;
+            }
+        }
+        function addInstanceToExplorer(instanceName, instanceType, item = null) {
+            const explorerTree = document.getElementById('explorer-tree');
+            const li = document.createElement('li');
+            li.className = 'explorer-item';
+            li.textContent = instanceName;
+            li.onclick = () => selectInstanceInExplorer(instanceName);
+            explorerTree.appendChild(li);
+            itemsInExplorer[instanceName] = { type: instanceType, element: li, item };
+        }
+        viewportHost.addEventListener('pointerdown', (event) => {
+            if (currentPlayMode) return;
+            if (transformControls && transformControls.object && selectedInstanceName) {
+                return;
+            }
+            const target = event.target;
+            if (target !== renderer.domElement && target !== viewportHost) return;
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const sceneObjects = Object.values(itemsInScene)
+                .filter(item => item && item.mesh)
+                .map(item => item.mesh);
+            const intersections = raycaster.intersectObjects(sceneObjects, false);
+            if (intersections.length > 0) {
+                const hitMesh = intersections[0].object;
+                const matchingName = Object.keys(itemsInScene).find(name => itemsInScene[name]?.mesh === hitMesh);
+                if (matchingName) {
+                    selectInstanceInExplorer(matchingName);
+                    return;
+                }
+            }
+            selectedInstanceName = null;
+            if (transformControls) {
+                transformControls.detach();
+                transformControls.visible = false;
+            }
+            updatePropertiesPanel(null);
+        });
+        const htmlItemobj = `<div style="padding: 4px 8px; background: #333; border: 1px solid #444; border-radius: 3px; color: #64b5f6; font-size: 12px; display: inline-block;">[Object]</div>`;
+        const htmlObjectinExporerItem = '<span style="color: #64b5f6;">' + htmlItemobj + '</span>';
+        // Preload the HTML string safely without mutating the document root.
+        const objectPlaceholder = document.createElement('template');
+        objectPlaceholder.innerHTML = htmlObjectinExporerItem;
+
+        document.querySelectorAll('.panel-tab').forEach(tab => {
+            tab.addEventListener('click', () => setRightPanelTab(tab.dataset.panel));
+        });
+        document.getElementById('toolbox-search').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            document.querySelectorAll('[data-toolbox-name]').forEach(button => {
+                button.hidden = !button.dataset.toolboxName.includes(query);
+            });
+        });
+        document.getElementById('explorer-search').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            document.querySelectorAll('#explorer-tree .explorer-item').forEach(item => {
+                item.hidden = !item.textContent.toLowerCase().includes(query);
+            });
+        });
+        document.getElementById('avatar-editor').addEventListener('click', event => {
+            if (event.target.id === 'avatar-editor') closeAvatarEditor();
+        });
+        document.getElementById('avatar-animation-code').addEventListener('input', event => {
+            try {
+                const source = event.target.value.trim();
+                const animations = source
+                    ? parseAvatarKeyframeCode(source)
+                    : {};
+                window.AKFs.keyframe = animations;
+                const isWalkAnimation = document.getElementById('avatar-animation-name').value.trim().toLowerCase() === 'walk';
+                if (isWalkAnimation) {
+                    projectAvatarAnimation = source;
+                    if (currentProjectAvatarProfile) {
+                        currentProjectAvatarProfile = {
+                            ...currentProjectAvatarProfile,
+                            animations,
+                            walkAnimation: animations
+                        };
+                    }
+                }
+                document.getElementById('avatar-editor-status').textContent =
+                    `Animation syntax valid: ${Object.keys(animations).length} body part${Object.keys(animations).length === 1 ? '' : 's'}.`;
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = `Animation syntax: ${error.message}`;
+            }
+            scheduleAutoSave();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && document.getElementById('avatar-editor').classList.contains('open')) {
+                closeAvatarEditor();
+            }
+        });
+
+        document.getElementById('console-input').addEventListener('keydown', (event) => {
+            if ((event.key === 'Enter' || event.key === 'NumpadEnter') && !event.shiftKey) {
+                event.preventDefault();
+                runConsoleCommand();
+            }
+        });
+        document.getElementById('gui-html-editor').addEventListener('input', scheduleAutoSave);
+        document.getElementById('gui-enabled-toggle').addEventListener('change', scheduleAutoSave);
+
+        const originalConsole = {
+            log: console.log.bind(console),
+            warn: console.warn.bind(console),
+            error: console.error.bind(console),
+            info: console.info.bind(console)
+        };
+
+        console.log = (...args) => {
+            originalConsole.log(...args);
+            appendConsole('log', args.map(value => typeof value === 'string' ? value : JSON.stringify(value)).join(' '));
+        };
+        console.warn = (...args) => {
+            originalConsole.warn(...args);
+            appendConsole('warn', args.map(value => typeof value === 'string' ? value : JSON.stringify(value)).join(' '));
+        };
+        console.error = (...args) => {
+            originalConsole.error(...args);
+            appendConsole('error', args.map(value => typeof value === 'string' ? value : JSON.stringify(value)).join(' '));
+        };
+        console.info = (...args) => {
+            originalConsole.info(...args);
+            appendConsole('info', args.map(value => typeof value === 'string' ? value : JSON.stringify(value)).join(' '));
+        };
+
+        function initScene() {
+            for (const itemName in itemsInScene) {
+                const item = itemsInScene[itemName];
+                if (item.type === 'Folder') {
+                    console.log(`Creating folder: ${itemName}`);
+                    // Create folder logic here
+                } else if (item.type === 'Block') {
+                    console.log(`Creating Block: ${itemName} with properties`, item.properties);
+                    // Create part logic here
+                }
+            }
+        }
+
+        function setupResizablePanels() {
+            const resizers = document.querySelectorAll('.panel-resizer');
+            resizers.forEach(resizer => {
+                const targetId = resizer.dataset.target;
+                const target = targetId ? document.getElementById(targetId) : null;
+                if (!target) return;
+                resizer.addEventListener('mousedown', (event) => {
+                    event.preventDefault();
+                    const startX = event.clientX;
+                    const startWidth = target.getBoundingClientRect().width;
+                    const onMove = (moveEvent) => {
+                        const delta = moveEvent.clientX - startX;
+                        const direction = resizer.dataset.resizeDirection === 'right' ? 1 : -1;
+                        const nextWidth = Math.max(150, Math.min(420, startWidth + direction * delta));
+                        target.style.width = `${nextWidth}px`;
+                    };
+                    const onUp = () => {
+                        window.removeEventListener('mousemove', onMove);
+                        window.removeEventListener('mouseup', onUp);
+                    };
+                    window.addEventListener('mousemove', onMove);
+                    window.addEventListener('mouseup', onUp);
+                });
+            });
+        }
+
+        setupResizablePanels();
+        refreshSourceCodeView();
+        appendConsole('info', 'Studio console ready.');
+        loadCurrentProject();
+        document.getElementById('project-name-label').addEventListener('click', () => {
+            if (currentPlayMode) return;
+            const nextName = window.prompt('Project name', projectName);
+            if (!nextName?.trim()) return;
+            projectName = nextName.trim().slice(0, 60);
+            document.getElementById('project-name-label').textContent = projectName;
+            scheduleAutoSave();
+        });
+        window.addEventListener('beforeunload', () => saveProject());
+    </script>
+    <script>const autoUpdateForTesting = false;
+    if (autoUpdateForTesting) {
+        setInterval(() => {
+            window.location.reload();
+        }, 1000);
+    }</script>
+<script src="../assets/Scripts/player-presence.js" data-game="3d-maker"></script>
+<script>
+    const playersWidget = document.getElementById('myscript2-presence');
+    const playersToolbarSlot = document.getElementById('players-toolbar-slot');
+    if (playersWidget && playersToolbarSlot) playersToolbarSlot.appendChild(playersWidget);
+</script>
+</body>
+</html>

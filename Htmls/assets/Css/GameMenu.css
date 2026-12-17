@@ -1,0 +1,28 @@
+#Menu {
+    background-color: rgba(64, 64, 64, 0.7); /* Semi-transparent dark background */
+    width: 30%;
+    max-width: 400px; /* Prevents it from getting too wide */
+    min-width: 200px; /* Prevents it from getting too small */
+    height: 50%;
+    max-height: 400px;
+    min-height: 150px;
+
+    /* Centering on screen */
+    position: fixed; /* Stays centered even when scrolling */
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+
+    /* Flexbox for content alignment */
+    display: flex;
+    align-items: center;   /* Vertical centering */
+    justify-content: center; /* Horizontal centering */
+
+    /* Styling */
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); /* Soft shadow */
+    padding: 20px;
+    box-sizing: border-box;
+    color: white; /* Text color inside */
+    text-align: center;
+}

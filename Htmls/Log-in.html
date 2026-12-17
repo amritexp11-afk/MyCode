@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login</title>
+    <style>
+        button,
+        input,
+        select,
+        a,
+        [tabindex] {
+            outline: 0 solid cornflowerblue;
+            outline-offset: 0px;
+            transition: outline-width 0.15s ease, outline-offset 0.15s ease;
+        }
+
+        button:focus,
+        input:focus,
+        select:focus,
+        a:focus,
+        [tabindex]:focus {
+            outline-width: 2px;
+            outline-offset: 2px;
+        }
+
+        body {
+            font-family: sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            background-color: #f4f4f4;
+            color: #111827;
+            overflow: hidden;
+        }
+
+        .login-container {
+            position: relative;
+            background: rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(2px);
+            padding: 18px 24px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            width: 30%;
+            min-width: 310px;
+            max-width: 440px;
+            text-align: center;
+            max-height: 92vh;
+            overflow-y: auto;
+            z-index: 1;
+        }
+
+        .login-container h2,
+        .login-container h3 {
+            margin: 4px 0 6px;
+        }
+
+        .panel-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+        }
+
+        .theme-select {
+            width: auto;
+            padding: 4px 8px;
+            border-radius: 4px;
+            border: 1px solid #ccc;
+            background: rgba(255, 255, 255, 0.8);
+            color: #111827;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        .hide-login-btn {
+            width: auto;
+            margin: 0;
+            padding: 4px 10px;
+            font-size: 12px;
+            background-color: #c50000;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        .hide-login-btn:hover {
+            background-color: #a30000;
+        }
+
+        .show-login-btn {
+            position: fixed;
+            top: 16px;
+            right: 16px;
+            width: auto;
+            margin: 0;
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: bold;
+            background-color: #c50000;
+            color: #ffffff;
+            border: none;
+            border-radius: 4px;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            z-index: 20;
+            display: none;
+        }
+
+        .show-login-btn:hover {
+            background-color: #a30000;
+        }
+
+        body.login-hidden .login-container {
+            display: none;
+        }
+
+        body.login-hidden .show-login-btn {
+            display: block;
+        }
+
+        input {
+            background: rgba(255, 255, 255, 0.55);
+            backdrop-filter: blur(2px);
+            width: 100%;
+            padding: 8px 10px;
+            margin: 5px 0;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            color: #111827;
+        }
+
+        button {
+            width: 100%;
+            padding: 8px 10px;
+            background-color: #c50000;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 4px;
+            margin-bottom: 6px;
+        }
+
+        button:hover {
+            filter: brightness(0.92);
+        }
+
+        .reg-btn {
+            background-color: #444;
+        }
+
+        #error-display {
+            color: #c50000;
+            font-size: 13px;
+            margin-bottom: 4px;
+            min-height: 1.1em;
+            font-weight: bold;
+        }
+
+        hr {
+            margin: 10px 0;
+            border: 0;
+            border-top: 1px solid #eee;
+        }
+
+        body.theme-dark {
+            background-color: #0f172a;
+            color: #f8fafc;
+        }
+
+        body.theme-dark .login-container {
+            background: rgba(15, 23, 42, 0.72);
+            color: #f8fafc;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        }
+
+        body.theme-dark input,
+        body.theme-dark .theme-select {
+            background: rgba(30, 41, 59, 0.8);
+            color: #f8fafc;
+            border-color: #475569;
+        }
+
+        body.theme-dark input::placeholder {
+            color: #cbd5e1;
+        }
+
+        body.theme-dark hr {
+            border-top-color: rgba(148, 163, 184, 0.25);
+        }
+
+        body.theme-dark #error-display {
+            color: #f87171;
+        }
+
+        body.theme-dark .hide-login-btn,
+        body.theme-dark .show-login-btn {
+            background-color: #ef4444;
+            color: #ffffff;
+        }
+
+        .background {
+            filter: blur(2px);
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: -10;
+            pointer-events: none;
+        }
+        .backgrounddiv {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -10;
+    background: linear-gradient(135deg, rgba(0, 119, 255, 0.2), rgb(0, 132, 255));
+    filter: blur(12px);
+    transform: scale(1.08);
+    pointer-events: none;
+}
+
+        #aerospace-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+<aside style="position: fixed; bottom: 8px; left: 10px; z-index: 9999; line-height: 0;">
+  <iframe
+    id="versionFrame"
+    src="../assets/Def/VersionImportEmbed.html"
+    style="border: none; overflow: hidden; display: block; width: 0; height: 0;"
+    scrolling="no"
+    title="Version Display"
+  ></iframe>
+
+  <script>
+    window.addEventListener('message', (event) => {
+      if (event.data && event.data.type === 'resizeVersionEmbed') {
+        const frame = document.getElementById('versionFrame');
+        if (frame) {
+          frame.style.width = `${event.data.width}px`;
+          frame.style.height = `${event.data.height}px`;
+        }
+      }
+    });
+  </script>
+</aside>
+<img src="../assets/Icons/MyCodeLogIn.png" class="background" alt="Login background">
+<div class="backgrounddiv"></div>
+<canvas id="aerospace-bg"></canvas>
+
+<button type="button" id="show-login-btn" class="show-login-btn" onclick="toggleLoginPanel(false)">Show Login</button>
+
+<div class="login-container" id="login-container">
+    <div class="panel-controls">
+        <select id="theme-select" class="theme-select" aria-label="Theme mode" onchange="setThemeMode(this.value)">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+        </select>
+        <button type="button" class="hide-login-btn" onclick="toggleLoginPanel(true)">Hide Login</button>
+    </div>
+
+    <h2>Login</h2>
+    <div id="error-display"></div>
+    <input type="text" id="user" placeholder="Username">
+    <input type="password" id="pass" placeholder="Password">
+    <button onclick="login()">Sign In</button>
+
+    <hr>
+
+    <h3>Register</h3>
+    <input type="text" id="RegisterUser" placeholder="New Username">
+    <input type="password" id="RegisterPass" placeholder="New Password">
+    <button class="reg-btn" onclick="register()">Create Account</button>
+</div>
+
+<script type="module">
+    import * as THREE from '../assets/three.min.js';
+
+    const canvas = document.getElementById('aerospace-bg');
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+    camera.position.set(0, 2.2, 11);
+    camera.lookAt(1.5, 0, 0);
+
+    // Subtle aerospace telemetry grid & orbital rings
+    const aeroGroup = new THREE.Group();
+    aeroGroup.position.set(1.8, -0.2, 0);
+    scene.add(aeroGroup);
+
+    const gridHelper = new THREE.PolarGridHelper(6.5, 12, 5, 64, 0x38bdf8, 0x1e3a5f);
+    gridHelper.position.y = -2.2;
+    aeroGroup.add(gridHelper);
+
+    function createOrbitRing(radius, tiltX, tiltZ, color, opacity = 0.55) {
+        const points = [];
+        const segments = 128;
+        for (let i = 0; i <= segments; i++) {
+            const theta = (i / segments) * Math.PI * 2;
+            points.push(new THREE.Vector3(Math.cos(theta) * radius, 0, Math.sin(theta) * radius));
+        }
+        const geo = new THREE.BufferGeometry().setFromPoints(points);
+        const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+        const line = new THREE.Line(geo, mat);
+        line.rotation.x = tiltX;
+        line.rotation.z = tiltZ;
+        return line;
+    }
+
+    const orbitOuter = createOrbitRing(5.2, 0.35, -0.2, 0x38bdf8, 0.5);
+    const orbitInner = createOrbitRing(3.4, -0.5, 0.4, 0xf97316, 0.6);
+    aeroGroup.add(orbitOuter, orbitInner);
+
+    // Sleek wireframe aerospace craft / delta interceptor silhouette
+    const craftGroup = new THREE.Group();
+    const fuselageGeo = new THREE.ConeGeometry(0.45, 2.6, 6);
+    fuselageGeo.rotateX(Math.PI / 2);
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc, wireframe: true, transparent: true, opacity: 0.75 });
+    const fuselage = new THREE.Mesh(fuselageGeo, wireMat);
+
+    const wingGeo = new THREE.BoxGeometry(2.6, 0.05, 1.1);
+    const wings = new THREE.Mesh(wingGeo, wireMat);
+    wings.position.set(0, -0.05, 0.45);
+
+    const coreGeo = new THREE.OctahedronGeometry(0.28, 1);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xf97316, wireframe: true });
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.position.set(0, 0.05, 0.1);
+
+    craftGroup.add(fuselage, wings, core);
+    aeroGroup.add(craftGroup);
+
+    // Starfield / flight telemetry particles
+function createStarGlowTexture(size = 64) {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+
+  const ctx = canvas.getContext('2d');
+  const half = size / 2;
+  const gradient = ctx.createRadialGradient(half, half, 0, half, half, half);
+
+  // Bright core -> soft glow falloff -> transparent edge
+  gradient.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  gradient.addColorStop(0.22, 'rgba(225, 244, 255, 0.85)');
+  gradient.addColorStop(0.55, 'rgba(120, 190, 255, 0.22)');
+  gradient.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, size, size);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+const starCount = 45000;
+const starPositions = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount; i++) {
+  starPositions[i * 3] = (Math.random() - 0.5) * 28;
+  starPositions[i * 3 + 1] = (Math.random() - 0.5) * 18;
+  starPositions[i * 3 + 2] = (Math.random() - 0.5) * 24;
+}
+
+const starGeo = new THREE.BufferGeometry();
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+
+const starGlowMap = createStarGlowTexture(64);
+const starMat = new THREE.PointsMaterial({
+  color: 0xffffff,
+  size: 0.22,
+  map: starGlowMap,
+  transparent: true,
+  opacity: 0.75,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+
+const stars = new THREE.Points(starGeo, starMat);
+scene.add(stars);
+    // Gentle pointer parallax
+    let targetX = 0;
+    let targetY = 0;
+    window.addEventListener('mousemove', (e) => {
+        targetX = (e.clientX / window.innerWidth - 0.5) * 0.8;
+        targetY = (e.clientY / window.innerHeight - 0.5) * 0.5;
+    });
+
+    window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+        requestAnimationFrame(animate);
+        const t = clock.getElapsedTime();
+
+        // Orbit craft along inner orbital path
+        const angle = t * 0.45;
+        craftGroup.position.set(Math.cos(angle) * 3.4, Math.sin(angle * 2) * 0.35, Math.sin(angle) * 3.4);
+        craftGroup.rotation.y = -angle;
+        craftGroup.rotation.z = Math.cos(t * 1.5) * 0.12;
+        core.rotation.y = t * 2.5;
+
+        orbitOuter.rotation.y = t * 0.08;
+        orbitInner.rotation.y = -t * 0.12;
+        stars.rotation.y = t * 0.02;
+
+        aeroGroup.rotation.x += (targetY - aeroGroup.rotation.x) * 0.04;
+        aeroGroup.rotation.y += (targetX - aeroGroup.rotation.y) * 0.04;
+
+        renderer.render(scene, camera);
+    }
+    animate();
+</script>
+
+<script>
+    const THEME_STORAGE_KEY = "mycode_theme";
+    const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+
+    function resolveTheme(mode) {
+        if (mode === "dark") return "dark";
+        if (mode === "light") return "light";
+        return systemDarkQuery.matches ? "dark" : "light";
+    }
+
+    function applyTheme(mode) {
+        const chosen = ["light", "dark", "system"].includes(mode) ? mode : "system";
+        const effective = resolveTheme(chosen);
+        document.body.classList.toggle("theme-dark", effective === "dark");
+        const select = document.getElementById("theme-select");
+        if (select) {
+            select.value = chosen;
+        }
+    }
+
+    function setThemeMode(mode) {
+        localStorage.setItem(THEME_STORAGE_KEY, mode);
+        applyTheme(mode);
+    }
+
+    function getSelectedThemeParam() {
+        const select = document.getElementById("theme-select");
+        const mode = select ? select.value : (localStorage.getItem(THEME_STORAGE_KEY) || "system");
+        return encodeURIComponent(mode);
+    }
+
+    systemDarkQuery.addEventListener("change", () => {
+        const currentMode = localStorage.getItem(THEME_STORAGE_KEY) || "system";
+        if (currentMode === "system") {
+            applyTheme("system");
+        }
+    });
+
+    function toggleLoginPanel(hide) {
+        document.body.classList.toggle('login-hidden', Boolean(hide));
+    }
+
+    window.onload = function() {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "system";
+        applyTheme(savedTheme);
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const errorType = urlParams.get('Error');
+        const display = document.getElementById('error-display');
+
+        if (errorType === 'TokenExpired') {
+            display.innerText = "Session expired (Used twice).";
+        } else if (errorType === 'InvalidToken') {
+            display.innerText = "Please log in first.";
+        }
+
+        // Default test account
+        if (!localStorage.getItem('admin')) {
+            localStorage.setItem('admin', '123');
+        }
+    };
+
+    function generateToken(length = 32) {
+        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+        let token = '';
+        for (let i = 0; i < length; i++) {
+            token += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return token;
+    }
+
+    // --- NEW REGISTER FUNCTION ---
+    function register() {
+        const newUser = document.getElementById('RegisterUser').value;
+        const newPass = document.getElementById('RegisterPass').value;
+        const display = document.getElementById('error-display');
+
+        if (newUser === "" || newPass === "") {
+            display.style.color = "#c50000";
+            display.innerText = "Fields cannot be empty.";
+            return;
+        }
+
+        if (localStorage.getItem(newUser)) {
+            display.style.color = "#c50000";
+            display.innerText = "Username already exists.";
+        } else {
+            localStorage.setItem(newUser, newPass);
+            display.style.color = "green";
+            display.innerText = "Account created! You can now login.";
+            // Clear register fields
+            document.getElementById('RegisterUser').value = "";
+            document.getElementById('RegisterPass').value = "";
+        }
+    }
+
+    function login() {
+        const u = document.getElementById('user').value;
+        const p = document.getElementById('pass').value;
+        const savedPass = localStorage.getItem(u);
+        const display = document.getElementById('error-display');
+
+        if (savedPass && savedPass === p) {
+            const token = generateToken();
+            localStorage.setItem('session_token', token);
+            localStorage.setItem('current_user', u);
+            localStorage.setItem("usage_" + token, "0");
+            const themeParam = getSelectedThemeParam();
+            window.location.href = "Home.html?Token=" + token + "&Name=" + u + "&theme=" + themeParam;
+        } else {
+            display.style.color = "#c50000";
+            display.innerText = "Invalid Login.";
+        }
+    }
+</script>
+
+</body>
+</html>

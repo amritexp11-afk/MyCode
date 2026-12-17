@@ -1,0 +1,1 @@
+.TopbarStyle { background-color: #cdcdcd; /* Your gray color */ width: 100%; height: 40px; font-size: 100%; /* Keeps text centered and adds a small margin from the left */ display: flex; align-items: center; padding: 0 15px; /* Ensures padding doesn't make the bar wider than the screen */ box-sizing: border-box; }

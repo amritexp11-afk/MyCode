@@ -1,0 +1,2457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+    <title>3D Engine - Three.js r187</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "../assets/three.min.js"
+      }
+    }
+  </script>
+
+<link rel="stylesheet" href="../assets/Css/GameMenu.css">
+    <style>
+        body { margin: 0; overflow: hidden; background: #222; font-family: sans-serif; color: #ffffff; }
+        canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #ui { position: fixed; top: 10px; left: 10px; z-index: 100; }
+        .button { padding: 8px 12px; cursor: pointer; background: #444; color: white; border: 1px solid #666; border-radius: 4px; }
+        #debugConsolePanel { width: min(680px, calc(100vw - 32px)); max-height: 45vh; margin-top: 8px; padding: 8px; overflow: hidden; color: #e2e8f0; background: #0f172a; border: 1px solid #64748b; border-radius: 5px; }
+        #debugConsoleOutput { max-height: calc(45vh - 45px); margin: 8px 0 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.45 Consolas, monospace; }
+        #MenuFrame, #EmotesFrame { display: grid; justify-items: start; gap: 7px; padding: 10px; background: rgba(15, 23, 42, .94); border: 1px solid #475569; border-radius: 6px; }
+        #EmotesFrame { margin-top: 5px; min-width: 180px; }
+        #EmotesFrame[hidden] { display: none; }
+        #EmotesFrame h3 { margin: 2px 0; color: white; font-size: 13px; }
+        #EmoteOptions { display: grid; width: 100%; gap: 5px; }
+        #EmotesFrame .emote-option { width: 100%; text-align: left; }
+        #mobileGameControls { display: none; }
+        #finalBossHud { position: fixed; top: 16px; left: 50%; z-index: 90; width: min(420px, 70vw); transform: translateX(-50%); color: #fff; text-align: center; font: 700 14px/1.3 system-ui, sans-serif; text-shadow: 0 2px 4px #000; pointer-events: none; }
+        #finalBossHealthTrack { height: 14px; margin-top: 5px; overflow: hidden; border: 1px solid #e2e8f0; border-radius: 8px; background: #210c0c; box-shadow: 0 2px 8px #0008; }
+        #finalBossHealthFill { width: 100%; height: 100%; background: linear-gradient(90deg, #991b1b, #ef4444, #fca5a5); transition: width .15s linear; }
+
+        body.theme-light {
+            background: #e2e8f0;
+            color: #0f172a;
+        }
+        body.theme-light #ui {
+            color: #0f172a;
+        }
+        body.theme-light #ui p {
+            color: #0f172a;
+            text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+        }
+        body.theme-light .button {
+            background: rgba(255, 255, 255, 0.92);
+            color: #0f172a;
+            border-color: #94a3b8;
+        }
+        body.theme-light .button:hover {
+            background: #f1f5f9;
+        }
+        body.theme-light #MenuFrame,
+        body.theme-light #EmotesFrame {
+            background: rgba(248, 250, 252, 0.94);
+            color: #0f172a;
+            border-color: #94a3b8;
+        }
+        body.theme-light #EmotesFrame h3 {
+            color: #0f172a;
+        }
+        body.theme-light #EmoteStatus {
+            color: #334155 !important;
+        }
+        body.theme-light #debugConsolePanel {
+            background: rgba(248, 250, 252, 0.96);
+            color: #0f172a;
+            border-color: #94a3b8;
+        }
+        body.theme-light #ui > div[style*="color:white"] {
+            color: #0f172a !important;
+        }
+        body.theme-light input,
+        body.theme-light select {
+            background: rgba(255, 255, 255, 0.95);
+            color: #0f172a;
+            border: 1px solid #94a3b8;
+        }
+        body.theme-light #autoApplyStatus {
+            color: #0f172a !important;
+        }
+
+        @media (pointer: coarse), (max-width: 760px) {
+            #ui { top: max(8px, env(safe-area-inset-top)); left: max(8px, env(safe-area-inset-left)); }
+            #ui p { margin: 3px 0; font-size: 12px; }
+            #ui > div:last-child { display: none; }
+            #MenuFrame { max-height: 65vh; overflow-y: auto; }
+            #finalBossHud { top: max(10px, env(safe-area-inset-top)); width: min(340px, 58vw); font-size: 12px; }
+            #finalBossHealthTrack { height: 11px; }
+            #mobileGameControls { position: fixed; inset: auto 0 max(14px, env(safe-area-inset-bottom)) 0; z-index: 120; display: flex; justify-content: space-between; align-items: flex-end; padding: 0 18px; pointer-events: none; touch-action: none; user-select: none; }
+            #mobileJoystick { position: relative; width: 132px; height: 132px; border: 2px solid #ffffff80; border-radius: 50%; background: #0f172a70; box-shadow: inset 0 0 20px #0008, 0 4px 14px #0008; pointer-events: auto; touch-action: none; }
+            #mobileJoystickKnob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; transform: translate(-50%,-50%); border: 2px solid #ffffffbd; border-radius: 50%; background: #cbd5e180; }
+            #mobileActionButtons { display: grid; grid-template-columns: repeat(2, 68px); gap: 10px; align-items: end; pointer-events: auto; }
+            #mobileActionButtons button { min-width: 64px; min-height: 58px; border: 2px solid #ffffff90; border-radius: 18px; color: white; background: #0f172add; font: 700 13px/1.1 system-ui,sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+            #mobileActionButtons button:active, #mobileActionButtons button[aria-pressed="true"] { background: #b91c1cdd; }
+            #mobileSprintButton { grid-column: 1 / 3; min-height: 44px !important; }
+            #myscript2-chat { right: 12px !important; bottom: calc(160px + env(safe-area-inset-bottom)) !important; }
+        }
+    </style>
+</head>
+<body>
+<div id="ui">
+<p id="plyPostitonHtml"></p>
+<p id="plySpeedHtml"></p>
+<button class="button" id="MenuButton">Menu</button>
+    <div id="MenuFrame" style="display: none;"><a href="Home.html" class="button">Return to home</a>
+    <button class="button" id="EmotesButton" type="button" aria-expanded="false">Emotes</button>
+    <section id="EmotesFrame" aria-label="Emotes" hidden>
+        <h3>Choose an emote</h3>
+        <div id="EmoteOptions"></div>
+        <span id="EmoteStatus" role="status" style="color:#cbd5e1;font-size:12px;">Save an avatar with emotes to use them here.</span>
+    </section>
+    <button class="button" id="GetJsButton">Export to JS</button>
+    <button class="button" id="Respawn">Respawn</button>
+    <button class="button" id="ConsoleButton" type="button" aria-expanded="false">Console</button>
+    <button class="button" id="OutlineButton" type="button" aria-pressed="false">Outlines + hitboxes: Off</button>
+    <section id="debugConsolePanel" aria-label="Debug console" hidden>
+        <button class="button" id="ClearConsoleButton" type="button">Clear</button>
+        <pre id="debugConsoleOutput" aria-live="polite">Console ready. Warnings and errors will appear here.</pre>
+    </section>
+    <div style="margin-top:8px; color:white;">
+        <label><input id="limitJumpsCheckbox" type="checkbox"> Limit jumps</label>
+        <label for="maxJumpsInput">Maximum jumps:</label>
+        <input id="maxJumpsInput" type="number" min="1" step="1" value="2" style="width:64px" disabled>
+    </div>
+    <div style="margin-top:8px;">
+            <select id="meshSelect"></select>
+            <select id="sideSelect"><option>front</option><option>back</option><option>left</option><option>right</option><option>top</option><option>bottom</option></select>
+            <input id="imagePathInput" style="width:220px" value="../assets/Icons/New Area.png" />
+            <button class="button" id="ApplyImageButton">Apply Image</button>
+            <button class="button" id="RefreshMeshesButton">Refresh</button>
+        </div>
+    </div>
+        
+</div>
+<div id="finalBossHud" aria-live="polite">
+    <span id="finalBossLabel">FINAL BOSS</span>
+    <div id="finalBossHealthTrack"><div id="finalBossHealthFill"></div></div>
+</div>
+<div id="mobileGameControls" aria-label="Touch game controls">
+    <div id="mobileJoystick" role="application" aria-label="Movement joystick"><div id="mobileJoystickKnob"></div></div>
+    <div id="mobileActionButtons">
+        <button id="mobileJumpButton" type="button" aria-label="Jump">JUMP</button>
+        <button id="mobileAttackButton" type="button" aria-label="Attack final boss">ATTACK</button>
+        <button id="mobileSprintButton" type="button" aria-label="Hold to sprint" aria-pressed="false">SPRINT</button>
+    </div>
+</div>
+<script src="../assets/cannon.min.js"></script>
+<script src="../src/collision/ArrayCollisionMatrix.js"></script>
+<script src="../assets/Three.js"></script> <!-- The 3D World Data -->
+
+<script type="module">
+  import * as THREE from 'three';
+  window.THREE = THREE;
+
+  await import('../assets/Scripts/character.js');
+(function () {
+    const THEME_STORAGE_KEY = 'mycode_theme';
+    const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+
+    function getThemeMode() {
+        const params = new URLSearchParams(window.location.search);
+        const rawParam = (params.get('theme') || '').toLowerCase().trim();
+        if (['light', 'dark', 'system'].includes(rawParam)) {
+            localStorage.setItem(THEME_STORAGE_KEY, rawParam);
+            return rawParam;
+        }
+        const saved = (localStorage.getItem(THEME_STORAGE_KEY) || 'system').toLowerCase().trim();
+        return ['light', 'dark', 'system'].includes(saved) ? saved : 'system';
+    }
+
+    function resolveIsDark(mode) {
+        if (mode === 'dark') return true;
+        if (mode === 'light') return false;
+        return systemDarkQuery.matches;
+    }
+
+    function applyGameTheme() {
+        const mode = getThemeMode();
+        const isDark = resolveIsDark(mode);
+        document.body.classList.toggle('theme-dark', isDark);
+        document.body.classList.toggle('theme-light', !isDark);
+        document.body.dataset.themeMode = mode;
+        document.body.dataset.resolvedTheme = isDark ? 'dark' : 'light';
+
+        const homeLink = document.querySelector('#MenuFrame a[href="Home.html"]');
+        if (homeLink) {
+            const nextUrl = new URL(homeLink.getAttribute('href'), window.location.href);
+            nextUrl.searchParams.set('theme', mode);
+            homeLink.href = nextUrl.toString();
+        }
+    }
+
+    window.getMyCodeThemeMode = getThemeMode;
+    applyGameTheme();
+
+    systemDarkQuery.addEventListener('change', () => {
+        if (getThemeMode() === 'system') {
+            applyGameTheme();
+        }
+    });
+})();
+
+const playerName = new URLSearchParams(window.location.search).get('username12')?.trim().slice(0, 40) || 'Player';
+const debugConsoleOutput = document.getElementById('debugConsoleOutput');
+const debugConsolePanel = document.getElementById('debugConsolePanel');
+const debugConsoleButton = document.getElementById('ConsoleButton');
+const debugLog = [];
+const DEBUG_LOG_LIMIT = 200;
+
+function formatDebugValue(value) {
+    if (value instanceof Error) return value.stack || `${value.name}: ${value.message}`;
+    if (typeof value === 'string') return value;
+    try {
+        const formatted = JSON.stringify(value);
+        return formatted === undefined ? String(value) : formatted;
+    } catch {
+        return String(value);
+    }
+}
+
+function appendDebugEntry(level, values) {
+    const time = new Date().toLocaleTimeString();
+    const message = values.map(formatDebugValue).join(' ');
+    debugLog.push(`[${time}] [${level}] ${message}`);
+    if (debugLog.length > DEBUG_LOG_LIMIT) debugLog.shift();
+    debugConsoleOutput.textContent = debugLog.join('\n');
+    debugConsoleOutput.scrollTop = debugConsoleOutput.scrollHeight;
+}
+
+for (const level of ['log', 'warn', 'error']) {
+    const original = console[level].bind(console);
+    console[level] = (...values) => {
+        appendDebugEntry(level, values);
+        original(...values);
+    };
+}
+
+window.addEventListener('error', event => {
+    appendDebugEntry('error', [event.message, event.filename, `line ${event.lineno}:${event.colno}`]);
+});
+window.addEventListener('unhandledrejection', event => {
+    appendDebugEntry('error', ['Unhandled promise rejection:', event.reason]);
+});
+
+debugConsoleButton.addEventListener('click', () => {
+    const isOpen = debugConsolePanel.hidden;
+    debugConsolePanel.hidden = !isOpen;
+    debugConsoleButton.setAttribute('aria-expanded', String(isOpen));
+});
+document.getElementById('ClearConsoleButton').addEventListener('click', () => {
+    debugLog.length = 0;
+    debugConsoleOutput.textContent = '';
+});
+
+const audio = new Audio('archives.mp3');
+audio.play().catch((error) => console.info('Game audio will start after player interaction.', error));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+
+function applyLowShineMaterials(root) {
+    root.traverse(object => {
+        if (!object.material) return;
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        materials.forEach(material => {
+            if ('metalness' in material) material.metalness = 0.05;
+            if ('roughness' in material) material.roughness = 0.95;
+            if ('clearcoat' in material) material.clearcoat = 0.05;
+            if ('clearcoatRoughness' in material) material.clearcoatRoughness = 0.95;
+            if ('reflectivity' in material) material.reflectivity = 0.05;
+            if ('shininess' in material) material.shininess = 5;
+        });
+    });
+}
+
+// Fog setup
+if (typeof worldData !== 'undefined' && worldData.fog) {
+    scene.fog = new THREE.FogExp2(worldData.fog.color, worldData.fog.density);
+}
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 10000);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setClearColor(0x87ceeb, 1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+
+window.addEventListener('resize', () => {
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight, false);
+    element.style.width = `${window.innerWidth}px`;
+    element.style.height = `${window.innerHeight}px`;
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+});
+
+
+const element = renderer.domElement
+element.style.width = `${window.innerWidth}px`;
+element.style.height = `${window.innerHeight}px`;
+document.body.appendChild(element);
+camera.position.set(0, 8, 18);
+camera.lookAt(0, 3, 0);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+const light = new THREE.DirectionalLight(0xffffff, 0.8);
+light.position.set(10, 20, 10);
+scene.add(light);
+
+const world = new CANNON.World();
+
+// If a local ArrayCollisionMatrix implementation is available, use it
+if (typeof ArrayCollisionMatrix !== 'undefined') {
+    CANNON.ArrayCollisionMatrix = ArrayCollisionMatrix;
+    try {
+        world.collisionMatrix = new CANNON.ArrayCollisionMatrix();
+        world.collisionMatrixPrevious = new CANNON.ArrayCollisionMatrix();
+        if (world.bodies && world.bodies.length) {
+            world.collisionMatrix.setNumObjects(world.bodies.length);
+            world.collisionMatrixPrevious.setNumObjects(world.bodies.length);
+        }
+
+        // Keep collision matrix sizes in sync when bodies are added/removed
+        const _origAddBody = world.addBody.bind(world);
+        world.addBody = function(body) {
+            _origAddBody(body);
+            try {
+                world.collisionMatrix.setNumObjects(world.bodies.length);
+                world.collisionMatrixPrevious.setNumObjects(world.bodies.length);
+            } catch (e) { /* ignore */ }
+        };
+        const _origRemoveBody = world.removeBody ? world.removeBody.bind(world) : null;
+        if (_origRemoveBody) {
+            world.removeBody = function(body) {
+                _origRemoveBody(body);
+                try {
+                    world.collisionMatrix.setNumObjects(world.bodies.length);
+                    world.collisionMatrixPrevious.setNumObjects(world.bodies.length);
+                } catch (e) { /* ignore */ }
+            };
+        }
+    } catch (e) {
+        console.warn('ArrayCollisionMatrix override failed', e);
+    }
+}
+
+world.gravity.set(0, -32, 0);
+
+// Attempt to create a ConvexPolyhedron from a geometry with cleaned vertices/faces
+function makeConvexFromGeometry(geometry, scale) {
+    let convertedGeometry = null;
+    try {
+        if (!geometry) return null;
+        const sourceGeometry = geometry.isBufferGeometry
+            ? geometry
+            : (convertedGeometry = new THREE.BufferGeometry().fromGeometry(geometry));
+        const posAttr = sourceGeometry.attributes
+            && (sourceGeometry.attributes.position || sourceGeometry.attributes.positions);
+        if (!posAttr || !posAttr.array) return null;
+
+        const src = Array.from(posAttr.array);
+        const vertCount = Math.floor(src.length / 3);
+        const s = (scale && typeof scale === 'object') ? { x: scale.x || 1, y: scale.y || 1, z: scale.z || 1 } : { x: 1, y: 1, z: 1 };
+
+        // Build or copy indices (triangles expected)
+        let indices = [];
+        if (sourceGeometry.index && sourceGeometry.index.array && sourceGeometry.index.array.length >= 3) {
+            indices = Array.from(sourceGeometry.index.array);
+        } else {
+            // assume non-indexed BufferGeometry with sequential triangles
+            for (let i = 0; i < vertCount; i += 3) indices.push(i, i + 1, i + 2);
+        }
+        if (indices.length < 3) return null;
+
+        // Deduplicate vertices (map from rounded scaled position -> new index)
+        const uniq = [];
+        const map = new Map();
+        function keyFor(x, y, z) { return `${x.toFixed(6)}_${y.toFixed(6)}_${z.toFixed(6)}`; }
+        for (let vi = 0; vi < vertCount; vi++) {
+            const x = src[vi * 3] * s.x;
+            const y = src[vi * 3 + 1] * s.y;
+            const z = src[vi * 3 + 2] * s.z;
+            const k = keyFor(x, y, z);
+            if (!map.has(k)) {
+                map.set(k, uniq.length);
+                uniq.push({ x, y, z });
+            }
+        }
+        if (uniq.length < 4) return null; // cannot form a convex polyhedron
+
+        // Remap faces into unique-index space and filter degenerate faces
+        const faces = [];
+        for (let i = 0; i + 2 < indices.length; i += 3) {
+            const ia = indices[i], ib = indices[i + 1], ic = indices[i + 2];
+            if (ia >= vertCount || ib >= vertCount || ic >= vertCount) continue;
+            const aKey = keyFor(src[ia * 3] * s.x, src[ia * 3 + 1] * s.y, src[ia * 3 + 2] * s.z);
+            const bKey = keyFor(src[ib * 3] * s.x, src[ib * 3 + 1] * s.y, src[ib * 3 + 2] * s.z);
+            const cKey = keyFor(src[ic * 3] * s.x, src[ic * 3 + 1] * s.y, src[ic * 3 + 2] * s.z);
+            const a = map.get(aKey), b = map.get(bKey), c = map.get(cKey);
+            if (a === undefined || b === undefined || c === undefined) continue;
+            if (a === b || b === c || a === c) continue;
+            faces.push([a, b, c]);
+        }
+        if (faces.length === 0) return null;
+
+        // Build CANNON vertices
+        const verts = uniq.map(v => new CANNON.Vec3(v.x, v.y, v.z));
+
+        // Compute centroid of all vertices for winding check
+        const center = new THREE.Vector3(0, 0, 0);
+        uniq.forEach(v => center.add(new THREE.Vector3(v.x, v.y, v.z)));
+        center.divideScalar(uniq.length);
+
+        // Ensure face winding is outward; flip faces where the normal points inward
+        for (let fi = 0; fi < faces.length; fi++) {
+            const f = faces[fi];
+            const a3 = uniq[f[0]], b3 = uniq[f[1]], c3 = uniq[f[2]];
+            const A = new THREE.Vector3(a3.x, a3.y, a3.z);
+            const B = new THREE.Vector3(b3.x, b3.y, b3.z);
+            const C = new THREE.Vector3(c3.x, c3.y, c3.z);
+            const normal = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A)).normalize();
+            const centroid = new THREE.Vector3().addVectors(A, B).add(C).divideScalar(3);
+            const toCent = new THREE.Vector3().subVectors(centroid, center);
+            if (normal.dot(toCent) < 0) {
+                const tmp = f[1]; f[1] = f[2]; f[2] = tmp;
+            }
+        }
+
+        return new CANNON.ConvexPolyhedron(verts, faces);
+    } catch (err) {
+        console.warn('makeConvexFromGeometry failed', err);
+        return null;
+    } finally {
+        if (convertedGeometry) convertedGeometry.dispose();
+    }
+}
+
+function makeConvexPlaneCollider(geometry, scale) {
+    if (!geometry.boundingBox && geometry.computeBoundingBox) geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (!bounds) return null;
+
+    const center = bounds.getCenter(new THREE.Vector3());
+    const size = bounds.getSize(new THREE.Vector3());
+    const sx = Number.isFinite(scale.x) ? scale.x : 1;
+    const sy = Number.isFinite(scale.y) ? scale.y : 1;
+    const sz = Number.isFinite(scale.z) ? scale.z : 1;
+    const half = new CANNON.Vec3(
+        Math.max(size.x * Math.abs(sx) / 2, 0.01),
+        Math.max(size.y * Math.abs(sy) / 2, 0.01),
+        Math.max(size.z * Math.abs(sz) / 2, 0.01)
+    );
+    const vertices = [
+        new CANNON.Vec3(-half.x, -half.y, -half.z),
+        new CANNON.Vec3(half.x, -half.y, -half.z),
+        new CANNON.Vec3(half.x, half.y, -half.z),
+        new CANNON.Vec3(-half.x, half.y, -half.z),
+        new CANNON.Vec3(-half.x, -half.y, half.z),
+        new CANNON.Vec3(half.x, -half.y, half.z),
+        new CANNON.Vec3(half.x, half.y, half.z),
+        new CANNON.Vec3(-half.x, half.y, half.z)
+    ];
+    const faces = [
+        [0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4],
+        [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]
+    ];
+    return {
+        shape: new CANNON.ConvexPolyhedron(vertices, faces),
+        offset: new CANNON.Vec3(center.x * sx, center.y * sy, center.z * sz)
+    };
+}
+
+function createTextCollisionShapes(geometry, scale) {
+    let convertedGeometry = null;
+    const sourceGeometry = geometry.isBufferGeometry
+        ? geometry
+        : (convertedGeometry = new THREE.BufferGeometry().fromGeometry(geometry));
+    try {
+        if (!sourceGeometry.boundingBox && sourceGeometry.computeBoundingBox) sourceGeometry.computeBoundingBox();
+        const bounds = sourceGeometry.boundingBox;
+        const position = sourceGeometry.attributes && sourceGeometry.attributes.position;
+        if (!bounds || !position || position.itemSize < 3) return null;
+
+        const center = bounds.getCenter(new THREE.Vector3());
+        const size = bounds.getSize(new THREE.Vector3());
+        const sx = Number.isFinite(scale.x) ? scale.x : 1;
+        const sy = Number.isFinite(scale.y) ? scale.y : 1;
+        const sz = Number.isFinite(scale.z) ? scale.z : 1;
+        const columns = Math.max(1, Math.min(120, Math.ceil(Math.abs(size.x * sx) / 3)));
+        const rows = Math.max(1, Math.min(48, Math.ceil(Math.abs(size.y * sy) / 3)));
+        const cellWidth = size.x / columns;
+        const cellHeight = size.y / rows;
+        const occupied = new Uint8Array(columns * rows);
+        const indices = sourceGeometry.index ? sourceGeometry.index.array : null;
+        const triangleCount = indices ? Math.floor(indices.length / 3) : Math.floor(position.count / 3);
+
+        function coordinate(index, axis) {
+            return position.array[index * position.itemSize + axis];
+        }
+
+        for (let triangle = 0; triangle < triangleCount; triangle++) {
+            const indexA = indices ? indices[triangle * 3] : triangle * 3;
+            const indexB = indices ? indices[triangle * 3 + 1] : triangle * 3 + 1;
+            const indexC = indices ? indices[triangle * 3 + 2] : triangle * 3 + 2;
+            const ax = coordinate(indexA, 0), ay = coordinate(indexA, 1);
+            const bx = coordinate(indexB, 0), by = coordinate(indexB, 1);
+            const cx = coordinate(indexC, 0), cy = coordinate(indexC, 1);
+            const area = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+            if (Math.abs(area) < 1e-10) continue;
+
+            const firstColumn = Math.max(0, Math.floor((Math.min(ax, bx, cx) - bounds.min.x) / cellWidth));
+            const lastColumn = Math.min(columns - 1, Math.floor((Math.max(ax, bx, cx) - bounds.min.x) / cellWidth));
+            const firstRow = Math.max(0, Math.floor((Math.min(ay, by, cy) - bounds.min.y) / cellHeight));
+            const lastRow = Math.min(rows - 1, Math.floor((Math.max(ay, by, cy) - bounds.min.y) / cellHeight));
+
+            for (let row = firstRow; row <= lastRow; row++) {
+                const py = bounds.min.y + (row + 0.5) * cellHeight;
+                for (let column = firstColumn; column <= lastColumn; column++) {
+                    const px = bounds.min.x + (column + 0.5) * cellWidth;
+                    const weightA = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / area;
+                    const weightB = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / area;
+                    if (weightA >= -1e-6 && weightB >= -1e-6 && weightA + weightB <= 1 + 1e-6) {
+                        occupied[row * columns + column] = 1;
+                    }
+                }
+            }
+        }
+
+        const rectangles = [];
+        let activeRectangles = new Map();
+        for (let row = 0; row < rows; row++) {
+            const nextActiveRectangles = new Map();
+            for (let column = 0; column < columns;) {
+                if (!occupied[row * columns + column]) {
+                    column++;
+                    continue;
+                }
+                const firstColumn = column;
+                while (column + 1 < columns && occupied[row * columns + column + 1]) column++;
+                const lastColumn = column++;
+                const key = `${firstColumn}:${lastColumn}`;
+                const rectangle = activeRectangles.get(key) || {
+                    firstColumn,
+                    lastColumn,
+                    firstRow: row,
+                    lastRow: row
+                };
+                rectangle.lastRow = row;
+                nextActiveRectangles.set(key, rectangle);
+            }
+            activeRectangles.forEach((rectangle, key) => {
+                if (!nextActiveRectangles.has(key)) rectangles.push(rectangle);
+            });
+            activeRectangles = nextActiveRectangles;
+        }
+        activeRectangles.forEach(rectangle => rectangles.push(rectangle));
+
+        const halfDepth = Math.max(Math.abs(size.z * sz) / 2, 0.01);
+        return rectangles.map(rectangle => {
+            const minX = bounds.min.x + rectangle.firstColumn * cellWidth;
+            const maxX = bounds.min.x + (rectangle.lastColumn + 1) * cellWidth;
+            const minY = bounds.min.y + rectangle.firstRow * cellHeight;
+            const maxY = bounds.min.y + (rectangle.lastRow + 1) * cellHeight;
+            return {
+                shape: new CANNON.Box(new CANNON.Vec3(
+                    Math.max(Math.abs((maxX - minX) * sx) / 2, 0.01),
+                    Math.max(Math.abs((maxY - minY) * sy) / 2, 0.01),
+                    halfDepth
+                )),
+                offset: new CANNON.Vec3(
+                    ((minX + maxX) / 2) * sx,
+                    ((minY + maxY) / 2) * sy,
+                    center.z * sz
+                )
+            };
+        });
+    } finally {
+        if (convertedGeometry) convertedGeometry.dispose();
+    }
+}
+
+function createCollisionShapesForGeometry(geometry, geom, scale) {
+    if (geom && geom.type === 'DodecahedronGeometry') {
+        const radius = (Number.isFinite(geom.radius) ? geom.radius : 1)
+            * Math.max(Math.abs(scale.x), Math.abs(scale.y), Math.abs(scale.z));
+        return [{
+            shape: new CANNON.Sphere(Math.max(radius, 0.01)),
+            offset: new CANNON.Vec3(0, 0, 0)
+        }];
+    }
+
+    if (geom && geom.type === 'Torus') {
+        const radius = Number.isFinite(geom.radius) ? geom.radius : 1;
+        const tube = Number.isFinite(geom.tube) ? geom.tube : 0.4;
+        const sx = Number.isFinite(scale.x) ? scale.x : 1;
+        const sy = Number.isFinite(scale.y) ? scale.y : 1;
+        const sz = Number.isFinite(scale.z) ? scale.z : 1;
+        const segments = 32;
+        const sphereRadius = Math.max(tube * Math.max(Math.abs(sx), Math.abs(sy), Math.abs(sz)), 0.01);
+        return Array.from({ length: segments }, (_, index) => {
+            const angle = index * Math.PI * 2 / segments;
+            return {
+                shape: new CANNON.Sphere(sphereRadius),
+                offset: new CANNON.Vec3(
+                    Math.cos(angle) * radius * sx,
+                    Math.sin(angle) * radius * sy,
+                    0
+                )
+            };
+        });
+    }
+
+    if (geometry && geometry.type === 'PlaneGeometry') {
+        const plane = makeConvexPlaneCollider(geometry, scale);
+        return plane ? [plane] : null;
+    }
+
+    const convex = makeConvexFromGeometry(geometry, scale);
+    return convex ? [{ shape: convex, offset: new CANNON.Vec3(0, 0, 0) }] : null;
+}
+
+const groundMat = new CANNON.Material("ground");
+const playerMat = new CANNON.Material("player");
+world.addContactMaterial(new CANNON.ContactMaterial(groundMat, playerMat, { friction: 0.0, restitution: 0.1 }));
+
+// World Builder
+// helper: build canvas texture for text (top-level to avoid block-scope function issues)
+function makeTextTexture(text, color = '#ffffff', bg = 'transparent', size = 64) {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    const padding = 8;
+    ctx.font = `${size}px sans-serif`;
+    const w = Math.max(64, ctx.measureText(text).width + padding * 2);
+    canvas.width = w;
+    canvas.height = size + padding * 2;
+    if (bg !== 'transparent') {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+    } else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    ctx.font = `${size}px sans-serif`;
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, padding, canvas.height / 2);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.encoding = (THREE.sRGBEncoding) ? THREE.sRGBEncoding : THREE.LinearEncoding;
+    tex.needsUpdate = true;
+    return { texture: tex, width: canvas.width, height: canvas.height };
+}
+
+function makeWorldMaterial(box) {
+    const options = {
+        color: box.color ?? 0xffffff,
+        opacity: Number.isFinite(box.opacity) ? box.opacity : 1,
+        transparent: Boolean(box.transparent)
+    };
+    if (box.materialType === 'MeshBasicMaterial') {
+        return new THREE.MeshBasicMaterial(options);
+    }
+    return new THREE.MeshStandardMaterial({
+        ...options,
+        roughness: 0.95,
+        metalness: 0.05
+    });
+}
+
+function initWorld() {
+    if (typeof worldData === 'undefined') return;
+
+    let volcanoShooter = null;
+
+    // create groups
+    const groups = {};
+    if (Array.isArray(worldData.groups)) {
+        worldData.groups.forEach(g => {
+            const grp = new THREE.Group();
+            grp.matrix.fromArray(g.matrix);
+            grp.matrixAutoUpdate = false;
+            scene.add(grp);
+            groups[g.name] = grp;
+        });
+    }
+
+    worldData.staticBoxes.forEach(box => {
+        const localMat = new THREE.Matrix4().fromArray(box.matrix);
+
+        // choose geometry based on metadata if available
+        let geom = null;
+        if (box.geom) geom = box.geom;
+
+        
+
+        let threeGeom;
+        if (geom && geom.type === 'Box') {
+            threeGeom = new THREE.BoxGeometry(geom.width, geom.height, geom.depth);
+        } else if (geom && geom.type === 'Cylinder') {
+            threeGeom = new THREE.CylinderGeometry(
+                geom.radiusTop,
+                geom.radiusBottom,
+                geom.height,
+                geom.radialSegments || 16,
+                geom.heightSegments || 1,
+                Boolean(geom.openEnded),
+                geom.thetaStart || 0,
+                Number.isFinite(geom.thetaLength) ? geom.thetaLength : Math.PI * 2
+            );
+        } else if (geom && geom.type === 'Torus') {
+            threeGeom = new THREE.TorusGeometry(
+                geom.radius || 1,
+                geom.tube || 0.4,
+                geom.radialSegments || 16,
+                geom.tubularSegments || 64,
+                Number.isFinite(geom.arc) ? geom.arc : Math.PI * 2
+            );
+        } else if (geom && geom.type === 'TorusKnot') {
+            const p = (geom.params && geom.params.p) || 2;
+            const q = (geom.params && geom.params.q) || 3;
+            threeGeom = new THREE.TorusKnotGeometry((geom.params && geom.params.radius) || 1, (geom.params && geom.params.tube) || 0.4, 64, 8, p, q);
+        } else if (geom && geom.type === 'Lathe') {
+            // attempt to reconstruct lathe points
+            const pts = [];
+            const raw = geom.points || (geom.raw && geom.raw.data && geom.raw.data.vertices) || null;
+            if (raw) {
+                if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === 'number') {
+                    for (let i = 0; i < raw.length; i += 3) pts.push(new THREE.Vector2(raw[i], raw[i+1] || 0));
+                } else if (Array.isArray(raw)) {
+                    raw.forEach(v => {
+                        if (Array.isArray(v)) pts.push(new THREE.Vector2(v[0], v[1] || 0));
+                        else if (v && (v.x !== undefined)) pts.push(new THREE.Vector2(v.x, v.y || 0));
+                    });
+                }
+            }
+            if (pts.length >= 2) {
+                threeGeom = new THREE.LatheGeometry(
+                    pts,
+                    geom.segments || 12,
+                    geom.phiStart || 0,
+                    Number.isFinite(geom.phiLength) ? geom.phiLength : Math.PI * 2
+                );
+            } else {
+                threeGeom = new THREE.BoxGeometry(1,1,1);
+            }
+        } else if (geom && geom.type === 'Ring') {
+            const p = geom.params || {};
+            threeGeom = new THREE.RingGeometry(p.innerRadius || 0.5, p.outerRadius || 1, p.thetaSegments || 8);
+        } else if (geom && geom.type === 'Cone') {
+            threeGeom = new THREE.ConeGeometry(geom.radius || 1, geom.height || 1, 16);
+        } else if (geom && geom.type === 'Extrude') {
+            // try to use parameters.raw shapes if possible, otherwise fallback
+            try {
+                const params = geom.params || {};
+                if (params.shapes) {
+                    threeGeom = new THREE.ExtrudeGeometry(params.shapes, params.options || {});
+                } else {
+                    threeGeom = new THREE.BoxGeometry(1,1,1);
+                }
+            } catch(e) { threeGeom = new THREE.BoxGeometry(1,1,1); }
+        } else if (geom && geom.type === 'Sphere') {
+            threeGeom = new THREE.SphereGeometry(geom.radius || 1, 16, 12);
+        } else if (geom && geom.type === 'DodecahedronGeometry') {
+            threeGeom = new THREE.DodecahedronGeometry(geom.radius || 1, geom.detail || 0);
+        } else if (geom && geom.type === 'Plane') {
+            threeGeom = new THREE.PlaneGeometry(geom.width || 1, geom.height || 1);
+        } else {
+            threeGeom = new THREE.BoxGeometry(1, 1, 1);
+        }
+
+        const parentName = box.parent;
+
+        // if entry contains text, handle 3D text or canvas-text plane fallback
+        if (box.text || (geom && (geom.type === 'Text' || geom.type === 'Text3D'))) {
+            const textStr = box.text || (geom && geom.params && geom.params.text) || 'Text';
+            const fontUrl = (box.text_font_url) || (geom && geom.params && (geom.params.fontUrl || geom.params.font));
+            if (fontUrl) {
+                // create placeholder mesh; replace geometry once font loads
+                const placeholder = new THREE.BoxGeometry(0.1,0.1,0.1);
+                const mat = makeWorldMaterial(box);
+                const meshText = new THREE.Mesh(placeholder, mat);
+                meshText.name = box.name || box.geometry_ref || 'Text3D';
+                meshText.userData.geom = geom || null;
+                meshText.matrix.fromArray(box.matrix);
+                meshText.matrixAutoUpdate = false;
+                if (parentName && groups[parentName]) groups[parentName].add(meshText); else scene.add(meshText);
+                // handle embedded font data (synchronous) or load from URL; create physics body once geometry is available
+                try {
+                    // prefer embedded font object in geom.params or geom.options if present
+                    const embeddedFont = (geom && ((geom.params && geom.params.font) || (geom.options && geom.options.font))) || null;
+                    if (embeddedFont && embeddedFont.isFont && embeddedFont.data) {
+                        try {
+                            const font = new THREE.Font(embeddedFont.data);
+                            const size = (geom && (geom.params && geom.params.size || geom.options && geom.options.size)) || 1;
+                            const height = (geom && (geom.params && geom.params.height || geom.options && geom.options.height)) || 0.2;
+                            const textParams = geom.params || geom.options || {};
+                            const txtGeom = new THREE.TextGeometry(textStr, {
+                                font,
+                                size,
+                                height,
+                                curveSegments: textParams.curveSegments || 4,
+                                bevelEnabled: Boolean(textParams.bevelEnabled),
+                                bevelThickness: textParams.bevelThickness || 0,
+                                bevelSize: textParams.bevelSize || 0,
+                                bevelSegments: textParams.bevelSegments || 1
+                            });
+                            txtGeom.computeBoundingBox();
+                            if (meshText.geometry.dispose) meshText.geometry.dispose();
+                            meshText.geometry = txtGeom;
+
+                            // create physics body from generated geometry
+                            try {
+                                const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+                                meshText.matrix.decompose(pos, quat, scale);
+                                const bodyText = new CANNON.Body({ mass: 0, material: groundMat });
+                                const colliders = createTextCollisionShapes(txtGeom, scale);
+                                if (!colliders) {
+                                    console.error('Could not create text mesh collider for', meshText.name);
+                                    return;
+                                }
+                                colliders.forEach(collider => bodyText.addShape(collider.shape, collider.offset));
+                                bodyText.position.set(pos.x, pos.y, pos.z);
+                                bodyText.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+                                world.addBody(bodyText);
+                            } catch (phyErr) { console.warn('Text physics creation failed', phyErr); }
+                        } catch (innerErr) { console.warn('Embedded font geometry error', innerErr); }
+                        // skip the async loader path and the usual mesh/body creation
+                        return;
+                    }
+
+                    const loader = new THREE.FontLoader();
+                    loader.load(fontUrl, font => {
+                        try {
+                            const size = (geom && geom.params && geom.params.size) || 1;
+                            const height = (geom && geom.params && geom.params.height) || 0.2;
+                            const textParams = geom.params || geom.options || {};
+                            const txtGeom = new THREE.TextGeometry(textStr, {
+                                font,
+                                size,
+                                height,
+                                curveSegments: textParams.curveSegments || 4,
+                                bevelEnabled: Boolean(textParams.bevelEnabled),
+                                bevelThickness: textParams.bevelThickness || 0,
+                                bevelSize: textParams.bevelSize || 0,
+                                bevelSegments: textParams.bevelSegments || 1
+                            });
+                            txtGeom.computeBoundingBox();
+                            if (meshText.geometry.dispose) meshText.geometry.dispose();
+                            meshText.geometry = txtGeom;
+
+                            // create a physics body from the generated geometry
+                            try {
+                                const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+                                meshText.matrix.decompose(pos, quat, scale);
+                                const bodyText = new CANNON.Body({ mass: 0, material: groundMat });
+                                const colliders = createTextCollisionShapes(txtGeom, scale);
+                                if (!colliders) {
+                                    console.error('Could not create text mesh collider for', meshText.name);
+                                    return;
+                                }
+                                colliders.forEach(collider => bodyText.addShape(collider.shape, collider.offset));
+                                bodyText.position.set(pos.x, pos.y, pos.z);
+                                bodyText.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+                                world.addBody(bodyText);
+                            } catch (phyErr) { console.warn('Text physics creation failed', phyErr); }
+                        } catch (innerErr) { console.warn('Font load/geometry apply error', innerErr); }
+                    }, undefined, err => { console.warn('Font load error', err); });
+                } catch(e) { console.warn('Font loader error', e); }
+            } else {
+                // fallback to canvas plane texture
+                const t = makeTextTexture(textStr, '#ffffff', 'transparent', 48);
+                threeGeom = new THREE.PlaneGeometry((t.width/100) || 1, (t.height/100) || 1);
+                const mat2 = new THREE.MeshBasicMaterial({
+                    map: t.texture,
+                    color: box.color ?? 0xffffff,
+                    opacity: Number.isFinite(box.opacity) ? box.opacity : 1,
+                    transparent: true,
+                    side: THREE.DoubleSide
+                });
+                const meshText2 = new THREE.Mesh(threeGeom, mat2);
+                meshText2.name = box.name || box.geometry_ref || 'Text';
+                meshText2.userData.geom = geom || null;
+                meshText2.matrix.fromArray(box.matrix);
+                meshText2.matrixAutoUpdate = false;
+                if (parentName && groups[parentName]) groups[parentName].add(meshText2); else scene.add(meshText2);
+                const bodyText = new CANNON.Body({ mass: 0, material: groundMat });
+                const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+                new THREE.Matrix4().fromArray(box.matrix).decompose(pos, quat, scale);
+                const colliders = createCollisionShapesForGeometry(threeGeom, geom, scale);
+                if (!colliders) {
+                    console.error('Could not create text plane collider for', meshText2.name);
+                    return;
+                }
+                colliders.forEach(collider => bodyText.addShape(collider.shape, collider.offset));
+                bodyText.position.set(pos.x, pos.y, pos.z);
+                bodyText.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+                world.addBody(bodyText);
+                return;
+            }
+        }
+
+        const mesh = new THREE.Mesh(threeGeom, makeWorldMaterial(box));
+        mesh.name = box.name || box.geometry_ref || "Box";
+        mesh.visible = box.visible !== false;
+        // attach geom info for later UV/geometry fixes
+        mesh.userData.geom = geom || null;
+        if (geom && geom.type === 'Torus') {
+            volcanoShooter = {
+                mesh,
+                tube: Number.isFinite(geom.tube) ? geom.tube : 0.4
+            };
+        }
+        // set local matrix and add to its parent group (if any)
+        mesh.matrix.fromArray(box.matrix);
+        mesh.matrixAutoUpdate = false;
+
+        if (parentName && groups[parentName]) {
+            groups[parentName].add(mesh);
+        } else {
+            scene.add(mesh);
+        }
+
+        // compute world matrix for physics
+        let worldMat = new THREE.Matrix4();
+        if (parentName && groups[parentName]) {
+            worldMat.multiplyMatrices(groups[parentName].matrix, localMat);
+        } else {
+            worldMat.copy(localMat);
+        }
+
+        // decompose world matrix
+        const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+        worldMat.decompose(pos, quat, scale);
+
+        const body = new CANNON.Body({ mass: 0, material: groundMat });
+
+        let colliders = null;
+        if (geom && geom.type === 'Box') {
+            const hx = Math.abs(geom.width * scale.x) / 2;
+            const hy = Math.abs(geom.height * scale.y) / 2;
+            const hz = Math.abs(geom.depth * scale.z) / 2;
+            colliders = [{
+                shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)),
+                offset: new CANNON.Vec3(0, 0, 0)
+            }];
+        } else {
+            colliders = createCollisionShapesForGeometry(mesh.geometry, geom, scale);
+        }
+
+        if (!colliders) {
+            console.error('Could not create collision shape for', mesh.name);
+            return;
+        }
+        colliders.forEach(collider => body.addShape(collider.shape, collider.offset));
+        body.position.set(pos.x, pos.y, pos.z);
+        body.quaternion.set(quat.x, quat.y, quat.z, quat.w);
+        world.addBody(body);
+    });
+
+    volcanoEmitter = volcanoShooter;
+}
+
+const volcanoProjectiles = [];
+const VOLCANO_BLOCK_SIZE = 10;
+const VOLCANO_SHOT_INTERVAL = 1000;
+const VOLCANO_PROJECTILE_LIFETIME = 8000;
+const VOLCANO_DAMAGE = 20;
+const VOLCANO_DAMAGE_COOLDOWN = 5000;
+const BEAR_DAMAGE = 20;
+const BEAR_DAMAGE_COOLDOWN = 1000;
+const VBLP = 120; // VBLP is for Volcano Block Launch Pressure
+let volcanoLastShotAt = performance.now();
+let lastVolcanoDamageAt = -Infinity;
+let lastBearDamageAt = -Infinity;
+const RESPAWN_INVULNERABILITY_DURATION = 5000;
+let playerIsDead = false;
+let forcefieldTimeout = null;
+let invulnerableUntil = 0;
+let volcanoEmitter = null;
+
+function shootVolcanoBlock(now) {
+    if (!volcanoEmitter || now - volcanoLastShotAt < VOLCANO_SHOT_INTERVAL) return;
+    volcanoLastShotAt = now;
+
+    const emitter = volcanoEmitter.mesh;
+    emitter.updateWorldMatrix(true, false);
+    const origin = emitter.getWorldPosition(new THREE.Vector3());
+    const worldScale = emitter.getWorldScale(new THREE.Vector3());
+    const normal = new THREE.Vector3(0, 0, 1)
+        .applyQuaternion(emitter.getWorldQuaternion(new THREE.Quaternion()))
+        .normalize();
+    if (normal.y < 0) normal.negate();
+
+    const tubeRadius = volcanoEmitter.tube
+        * Math.max(Math.abs(worldScale.x), Math.abs(worldScale.y), Math.abs(worldScale.z));
+    const launchPosition = origin.addScaledVector(normal, tubeRadius + VOLCANO_BLOCK_SIZE / 2 + 1);
+    const size = VOLCANO_BLOCK_SIZE;
+    const geometry = new THREE.BoxGeometry(size, size, size);
+    const material = new THREE.MeshStandardMaterial({
+        color: 0xff123f,
+        emissive: 0xff002a,
+        emissiveIntensity: 2.5,
+        roughness: 0.95,
+        metalness: 0.05
+    });
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.name = 'Volcano neon block';
+    mesh.position.copy(launchPosition);
+
+    const glowEdges = new THREE.LineSegments(
+        new THREE.EdgesGeometry(geometry),
+        new THREE.LineBasicMaterial({ color: 0xff174f })
+    );
+    glowEdges.raycast = () => {};
+    mesh.add(glowEdges);
+    const glowLight = new THREE.PointLight(0xff123f, 18, 90, 1.4);
+    glowLight.name = 'Volcano block glow';
+    mesh.add(glowLight);
+    scene.add(mesh);
+
+    const body = new CANNON.Body({
+        mass: 2,
+        material: playerMat,
+        linearDamping: 0.02,
+        angularDamping: 0.08
+    });
+    body.addShape(new CANNON.Box(new CANNON.Vec3(size / 2, size / 2, size / 2)));
+    body.isVolcanoBlock = true;
+    body.position.set(launchPosition.x, launchPosition.y, launchPosition.z);
+    body.velocity.set(
+        normal.x * VBLP + (Math.random() - 0.5) * 4,
+        normal.y * VBLP + (Math.random() - 0.5) * 2,
+        normal.z * VBLP + (Math.random() - 0.5) * 4
+    );
+    body.angularVelocity.set(
+        (Math.random() - 0.5) * 3,
+        (Math.random() - 0.5) * 3,
+        (Math.random() - 0.5) * 3
+    );
+    world.addBody(body);
+    volcanoProjectiles.push({ body, mesh, createdAt: now });
+}
+
+function updateVolcanoProjectiles(now) {
+    shootVolcanoBlock(now);
+
+    for (let index = volcanoProjectiles.length - 1; index >= 0; index--) {
+        const projectile = volcanoProjectiles[index];
+        projectile.mesh.position.copy(projectile.body.position);
+        projectile.mesh.quaternion.set(
+            projectile.body.quaternion.x,
+            projectile.body.quaternion.y,
+            projectile.body.quaternion.z,
+            projectile.body.quaternion.w
+        );
+
+        if (now - projectile.createdAt < VOLCANO_PROJECTILE_LIFETIME) continue;
+        world.removeBody(projectile.body);
+        scene.remove(projectile.mesh);
+        projectile.mesh.geometry.dispose();
+        projectile.mesh.material.dispose();
+        projectile.mesh.children.forEach(child => {
+            child.geometry?.dispose();
+            if (Array.isArray(child.material)) {
+                child.material.forEach(material => material.dispose());
+            } else {
+                child.material?.dispose();
+            }
+        });
+        volcanoProjectiles.splice(index, 1);
+    }
+}
+
+// Player
+const PlayerSpawn = {
+    X: 18,
+    Y: 3,
+    Z: 0,
+    Rotation: { X: 0, Y: -90, Z: 0 }
+};
+const playerSpawnRotation = {
+    X: PlayerSpawn.Rotation.X * Math.PI / 180,
+    Y: PlayerSpawn.Rotation.Y * Math.PI / 180,
+    Z: PlayerSpawn.Rotation.Z * Math.PI / 180
+};
+const charBody = new CANNON.Body({ mass: 12, fixedRotation: true, material: playerMat });
+charBody.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 1.5, 0.5)));
+charBody.position.set(PlayerSpawn.X, PlayerSpawn.Y, PlayerSpawn.Z);
+charBody.quaternion.setFromEuler(
+    playerSpawnRotation.X,
+    playerSpawnRotation.Y,
+    playerSpawnRotation.Z
+);
+world.addBody(charBody);
+
+const charMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 3, 1), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+scene.add(charMesh);
+const respawnForcefield = new THREE.Mesh(
+    new THREE.SphereGeometry(1, 24, 16),
+    new THREE.MeshStandardMaterial({
+        color: 0x39aaff,
+        emissive: 0x1677ff,
+        emissiveIntensity: 0.8,
+        transparent: true,
+        opacity: 0.3,
+        wireframe: true,
+        depthWrite: false
+    })
+);
+respawnForcefield.name = 'Respawn forcefield';
+respawnForcefield.position.y = 1.5;
+respawnForcefield.scale.set(0.85, 1.9, 0.85);
+respawnForcefield.renderOrder = 10;
+respawnForcefield.visible = false;
+charMesh.add(respawnForcefield);
+let localAvatarProfile = null;
+let localAvatarAnimator = null;
+
+const bearMesh = new THREE.Group();
+bearMesh.name = 'Bear';
+const bearscale = 10;
+const bearFurMaterial = new THREE.MeshStandardMaterial({ color: 0x704326, roughness: 0.95 });
+const bearMuzzleMaterial = new THREE.MeshStandardMaterial({ color: 0xc99565, roughness: 0.95 });
+const bearDarkMaterial = new THREE.MeshStandardMaterial({ color: 0x211710, roughness: 0.95 });
+const bearEyeMaterial = new THREE.MeshStandardMaterial({ color: 0xf3d9a6, roughness: 0.9 });
+const bearParts = [];
+
+function addBearPart(name, geometry, material, position, scale = [1, 1, 1]) {
+    const part = new THREE.Mesh(geometry, material);
+    part.name = name;
+    part.position.set(...position);
+    part.scale.set(...scale);
+    bearMesh.add(part);
+    bearParts.push(part);
+    return part;
+}
+
+addBearPart('Bear body', new THREE.SphereGeometry(0.75, 16, 12), bearFurMaterial, [0, 0, -0.12], [1, 0.85, 1.2]);
+addBearPart('Bear head', new THREE.SphereGeometry(0.43, 16, 12), bearFurMaterial, [0, 0.48, 0.62], [1, 1, 0.95]);
+addBearPart('Bear muzzle', new THREE.SphereGeometry(0.24, 12, 10), bearMuzzleMaterial, [0, 0.34, 0.98], [1, 0.72, 0.85]);
+addBearPart('Bear nose', new THREE.SphereGeometry(0.11, 12, 8), bearDarkMaterial, [0, 0.38, 1.16], [1.15, 0.8, 0.8]);
+for (const side of [-1, 1]) {
+    addBearPart('Bear ear', new THREE.SphereGeometry(0.16, 12, 8), bearFurMaterial, [side * 0.31, 0.83, 0.57], [1, 1, 0.7]);
+    addBearPart('Bear eye', new THREE.SphereGeometry(0.085, 10, 8), bearEyeMaterial, [side * 0.22, 0.53, 0.94], [1, 1, 0.55]);
+    addBearPart('Bear pupil', new THREE.SphereGeometry(0.045, 8, 6), bearDarkMaterial, [side * 0.22, 0.53, 0.99], [1, 1, 0.55]);
+}
+const bearLegs = [];
+for (const side of [-1, 1]) {
+    for (const forward of [-1, 1]) {
+        const leg = addBearPart(
+            'Bear leg',
+            new THREE.SphereGeometry(0.27, 12, 10),
+            bearFurMaterial,
+            [side * 0.43, -0.47, forward * 0.48],
+            [0.85, 1.2, 0.9]
+        );
+        bearLegs.push({ mesh: leg, homeZ: forward * 0.48, phase: (side * forward) });
+    }
+}
+bearMesh.scale.setScalar(bearscale);
+scene.add(bearMesh);
+
+const bearBody = new CANNON.Body({
+    mass: 18,
+    fixedRotation: true,
+    material: playerMat,
+    linearDamping: 0.35,
+    angularDamping: 1
+});
+bearBody.addShape(new CANNON.Sphere(0.8 * bearscale));
+bearBody.position.set(-82.367, 11.497, -43.164);
+bearBody.collisionFilterGroup = charBody.collisionFilterGroup;
+bearBody.collisionFilterMask = charBody.collisionFilterMask;
+world.addBody(bearBody);
+
+const BEAR_MAX_SPEED = 70;
+const BEAR_ACCELERATION = 30.5;
+const BEAR_STOP_DISTANCE = 1.6;
+const bearForcePoint = new CANNON.Vec3(0, 0, 0);
+let bearWalkTime = 0;
+
+function updateBearChase(deltaSeconds) {
+    const delta = Math.min(Math.max(deltaSeconds, 0), 0.1);
+    const offsetX = charBody.position.x - bearBody.position.x;
+    const offsetZ = charBody.position.z - bearBody.position.z;
+    const distance = Math.hypot(offsetX, offsetZ);
+
+    if (distance > 0.001) {
+        const directionX = offsetX / distance;
+        const directionZ = offsetZ / distance;
+        const desiredSpeed = Math.min(BEAR_MAX_SPEED, Math.max(0, distance - BEAR_STOP_DISTANCE) * 1.5);
+        const accelerationX = directionX * desiredSpeed - bearBody.velocity.x;
+        const accelerationZ = directionZ * desiredSpeed - bearBody.velocity.z;
+        const acceleration = Math.hypot(accelerationX, accelerationZ);
+        const forceScale = acceleration > BEAR_ACCELERATION
+            ? BEAR_ACCELERATION / acceleration
+            : 1;
+        bearBody.applyForce(new CANNON.Vec3(
+            accelerationX * forceScale * bearBody.mass,
+            0,
+            accelerationZ * forceScale * bearBody.mass
+        ), bearForcePoint);
+        bearBody.wakeUp();
+        bearMesh.rotation.y = Math.atan2(directionX, directionZ);
+    }
+
+    const horizontalSpeed = Math.hypot(bearBody.velocity.x, bearBody.velocity.z);
+    if (horizontalSpeed > 0.15) {
+        bearWalkTime += delta * 8;
+        for (const leg of bearLegs) {
+            leg.mesh.position.z = leg.homeZ + Math.sin(bearWalkTime + leg.phase * Math.PI) * 0.12;
+        }
+    } else {
+        for (const leg of bearLegs) leg.mesh.position.z = leg.homeZ;
+    }
+}
+// important: final boss must path find using raycasting and avoid obstacles, not just move directly towards the player, and make it able to fly
+const finalBossScale = 4.5;
+const FINAL_BOSS_MAX_HEALTH = 1000000000;
+const FINAL_BOSS_DAMAGE = 1000;
+const FINAL_BOSS_ATTACK_RANGE = 18;
+const bossSpeedMultiplier = finalBossScale * 10;
+const FINAL_BOSS_ATTACK_COOLDOWN = 650;
+const FINAL_BOSS_TOUCH_DAMAGE = 1000;
+const FINAL_BOSS_TOUCH_COOLDOWN = 1400;
+const FINAL_BOSS_HOVER_OFFSET_Y = 4.5;
+const FINAL_BOSS_RAYCAST_DISTANCE = 14;
+const FINAL_BOSS_AVOID_WEIGHT = 2.2;
+
+const finalBossMesh = new THREE.Group();
+finalBossMesh.name = 'Final Boss';
+finalBossMesh.scale.setScalar(finalBossScale);
+const finalBossArmor = new THREE.MeshStandardMaterial({
+    color: 0x29233f, roughness: 0.88, metalness: 0.05, emissive: 0x180719, emissiveIntensity: 0.35
+});
+const finalBossTrim = new THREE.MeshStandardMaterial({
+    color: 0x9f1239, roughness: 0.8, emissive: 0x7f1d1d, emissiveIntensity: 0.5
+});
+const finalBossEyes = new THREE.MeshStandardMaterial({
+    color: 0xffc4c4, emissive: 0xff102f, emissiveIntensity: 2
+});
+
+function addFinalBossPart(name, geometry, material, position, scale = [1, 1, 1]) {
+    const part = new THREE.Mesh(geometry, material);
+    part.name = name;
+    part.position.set(...position);
+    part.scale.set(...scale);
+    finalBossMesh.add(part);
+    return part;
+}
+
+addFinalBossPart('Boss armored torso', new THREE.SphereGeometry(0.7, 16, 12), finalBossArmor, [0, 0, 0], [1, 1.15, 0.65]);
+addFinalBossPart('Boss head', new THREE.SphereGeometry(0.42, 16, 12), finalBossArmor, [0, 0.8, 0], [0.9, 1.1, 0.9]);
+addFinalBossPart('Boss chest sigil', new THREE.SphereGeometry(0.25, 12, 10), finalBossTrim, [0, 0.08, 0.43], [1, 1.15, 0.35]);
+for (const side of [-1, 1]) {
+    addFinalBossPart('Boss glowing eye', new THREE.SphereGeometry(0.075, 10, 8), finalBossEyes, [side * 0.17, 0.88, 0.36], [1, 0.8, 0.45]);
+    addFinalBossPart('Boss horn', new THREE.ConeGeometry(0.16, 0.52, 8), finalBossTrim, [side * 0.31, 1.28, 0], [1, 1, 0.8]).rotation.z = -side * 0.42;
+    addFinalBossPart('Boss arm', new THREE.SphereGeometry(0.24, 10, 8), finalBossArmor, [side * 0.78, -0.02, 0], [0.85, 1.8, 0.9]);
+    addFinalBossPart('Boss leg', new THREE.SphereGeometry(0.25, 10, 8), finalBossArmor, [side * 0.3, -0.88, 0], [0.95, 1.3, 0.95]);
+}
+scene.add(finalBossMesh);
+
+const finalBossBody = new CANNON.Body({
+    mass: 65,
+    fixedRotation: true,
+    material: playerMat,
+    linearDamping: 0.45,
+    angularDamping: 1
+});
+if ('gravityScale' in finalBossBody) {
+    finalBossBody.gravityScale = 0;
+}
+finalBossBody.addShape(new CANNON.Sphere(3.2));
+finalBossBody.position.set(PlayerSpawn.X, 8, PlayerSpawn.Z - 38);
+finalBossBody.collisionFilterGroup = charBody.collisionFilterGroup;
+finalBossBody.collisionFilterMask = charBody.collisionFilterMask;
+finalBossBody.isFinalBoss = true;
+world.addBody(finalBossBody);
+
+let finalBossHealth = FINAL_BOSS_MAX_HEALTH;
+let finalBossDefeated = false;
+let lastFinalBossAttackAt = -Infinity;
+let lastFinalBossTouchDamageAt = -Infinity;
+const finalBossForcePoint = new CANNON.Vec3(0, 0, 0);
+const finalBossHealthFill = document.getElementById('finalBossHealthFill');
+const finalBossLabel = document.getElementById('finalBossLabel');
+finalBossLabel.textContent = `FINAL BOSS · ${finalBossHealth} / ${FINAL_BOSS_MAX_HEALTH}`;
+
+// Reusable vectors/raycast result to avoid per-frame garbage collection
+const _bossRayStart = new CANNON.Vec3();
+const _bossRayEnd = new CANNON.Vec3();
+const _bossRayResult = new CANNON.RaycastResult();
+const _bossAvoidDir = new THREE.Vector3();
+
+function castBossAvoidanceRay(origin, dirVec, maxDist) {
+    _bossRayStart.set(origin.x, origin.y, origin.z);
+    _bossRayEnd.set(
+        origin.x + dirVec.x * maxDist,
+        origin.y + dirVec.y * maxDist,
+        origin.z + dirVec.z * maxDist
+    );
+
+    _bossRayResult.reset();
+    world.raycastClosest(_bossRayStart, _bossRayEnd, {
+        skipBackfaces: true
+    }, _bossRayResult);
+
+    if (!_bossRayResult.hasHit || !_bossRayResult.body) {
+        return null;
+    }
+
+    // Ignore self and the player character
+    if (_bossRayResult.body === finalBossBody || _bossRayResult.body === charBody) {
+        return null;
+    }
+
+    const hitDist = Math.max(0.01, _bossRayResult.distance);
+    const urgency = 1 - hitDist / maxDist; // Stronger push when closer to obstacle
+
+    return {
+        normal: _bossRayResult.hitNormalWorld,
+        urgency
+    };
+}
+
+function updateFinalBossChase(dt = 1 / 60) {
+    if (finalBossDefeated) return;
+
+    const targetX = charBody.position.x;
+    const targetY = charBody.position.y + FINAL_BOSS_HOVER_OFFSET_Y;
+    const targetZ = charBody.position.z;
+
+    const toTarget = new THREE.Vector3(
+        targetX - finalBossBody.position.x,
+        targetY - finalBossBody.position.y,
+        targetZ - finalBossBody.position.z
+    );
+
+    const distance = toTarget.length();
+    if (distance > 0.001) {
+        const seekDir = toTarget.clone().normalize();
+        const steerDir = seekDir.clone();
+
+        // Build feeler rays around current movement / seek direction
+        const forward = new THREE.Vector3(
+            finalBossBody.velocity.x,
+            finalBossBody.velocity.y,
+            finalBossBody.velocity.z
+        );
+        if (forward.lengthSq() < 0.01) {
+            forward.copy(seekDir);
+        } else {
+            forward.normalize();
+        }
+
+        const worldUp = new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(forward, worldUp);
+        if (right.lengthSq() < 0.001) {
+            right.set(1, 0, 0);
+        } else {
+            right.normalize();
+        }
+        const up = new THREE.Vector3().crossVectors(right, forward).normalize();
+
+        const feelers = [
+            forward,
+            forward.clone().addScaledVector(right, 0.45).normalize(),
+            forward.clone().addScaledVector(right, -0.45).normalize(),
+            forward.clone().addScaledVector(up, 0.4).normalize(),
+            forward.clone().addScaledVector(up, -0.35).normalize()
+        ];
+
+        _bossAvoidDir.set(0, 0, 0);
+
+        for (const rayDir of feelers) {
+            const hit = castBossAvoidanceRay(finalBossBody.position, rayDir, FINAL_BOSS_RAYCAST_DISTANCE);
+            if (hit) {
+                // Push away from surface normal + bias upward slightly for aerial clearance
+                _bossAvoidDir.x += hit.normal.x * hit.urgency;
+                _bossAvoidDir.y += (hit.normal.y + 0.35) * hit.urgency;
+                _bossAvoidDir.z += hit.normal.z * hit.urgency;
+            }
+        }
+
+        if (_bossAvoidDir.lengthSq() > 0.0001) {
+            _bossAvoidDir.normalize();
+            steerDir.addScaledVector(_bossAvoidDir, FINAL_BOSS_AVOID_WEIGHT).normalize();
+        }
+
+        const desiredVelX = steerDir.x * bossSpeedMultiplier;
+        const desiredVelY = steerDir.y * bossSpeedMultiplier;
+        const desiredVelZ = steerDir.z * bossSpeedMultiplier;
+
+        // Smoothly interpolate velocity so flight & obstacle turns don't snap harshly
+        const turnRate = Math.min(1, dt * 7);
+        finalBossBody.velocity.x += (desiredVelX - finalBossBody.velocity.x) * turnRate;
+        finalBossBody.velocity.y += (desiredVelY - finalBossBody.velocity.y) * turnRate;
+        finalBossBody.velocity.z += (desiredVelZ - finalBossBody.velocity.z) * turnRate;
+
+        // Counter world gravity in case gravityScale isn't supported by your cannon version
+        if (!('gravityScale' in finalBossBody) && world?.gravity) {
+            finalBossBody.velocity.y -= world.gravity.y * dt;
+        }
+
+        finalBossBody.wakeUp();
+
+        // Face movement direction horizontally
+        const lookX = finalBossBody.velocity.x;
+        const lookZ = finalBossBody.velocity.z;
+        if (Math.hypot(lookX, lookZ) > 0.05) {
+            finalBossMesh.rotation.y = Math.atan2(lookX, lookZ);
+        }
+    }
+
+    finalBossMesh.position.set(
+        finalBossBody.position.x,
+        finalBossBody.position.y,
+        finalBossBody.position.z
+    );
+}
+
+function damageFinalBoss(now = performance.now()) {
+    if (playerIsDead || finalBossDefeated || now - lastFinalBossAttackAt < FINAL_BOSS_ATTACK_COOLDOWN) return false;
+    lastFinalBossAttackAt = now;
+    const distance = Math.hypot(
+        charBody.position.x - finalBossBody.position.x,
+        charBody.position.y - finalBossBody.position.y,
+        charBody.position.z - finalBossBody.position.z
+    );
+    if (distance > FINAL_BOSS_ATTACK_RANGE) {
+        finalBossLabel.textContent = 'Get closer to attack the Final Boss';
+        setTimeout(() => {
+            if (!finalBossDefeated) finalBossLabel.textContent = 'FINAL BOSS';
+        }, 900);
+        return false;
+    }
+
+    finalBossHealth = Math.max(0, finalBossHealth - FINAL_BOSS_DAMAGE);
+    finalBossHealthFill.style.width = `${finalBossHealth / FINAL_BOSS_MAX_HEALTH * 100}%`;
+    finalBossLabel.textContent = `FINAL BOSS · ${finalBossHealth} / ${FINAL_BOSS_MAX_HEALTH}`;
+    if (finalBossHealth === 0) {
+        finalBossDefeated = true;
+        world.removeBody(finalBossBody);
+        scene.remove(finalBossMesh);
+        finalBossLabel.textContent = 'FINAL BOSS DEFEATED!';
+        window.MyScript2Chat?.send('defeated the Final Boss!');
+    }
+    return true;
+}
+let yaw = playerSpawnRotation.Y;
+
+const myCodeCharacter = window.MyCodeCharacter && window.MyCodeCharacter.createCharacterRuntime ? window.MyCodeCharacter.createCharacterRuntime({
+    scene,
+    camera,
+    world,
+    playerMat,
+    body: charBody,
+    mesh: charMesh,
+    getYaw: () => yaw,
+    domElement: renderer.domElement
+}) : null;
+
+function respawnPlayer() {
+    charBody.position.set(PlayerSpawn.X, PlayerSpawn.Y, PlayerSpawn.Z);
+    yaw = playerSpawnRotation.Y;
+    charBody.quaternion.setFromEuler(
+        playerSpawnRotation.X,
+        playerSpawnRotation.Y,
+        playerSpawnRotation.Z
+    );
+    charBody.velocity.set(0, 0, 0);
+    charBody.angularVelocity.set(0, 0, 0);
+    charBody.wakeUp();
+    myCodeCharacter?.restoreHealth();
+    playerIsDead = false;
+    invulnerableUntil = performance.now() + RESPAWN_INVULNERABILITY_DURATION;
+    respawnForcefield.visible = true;
+    if (forcefieldTimeout !== null) clearTimeout(forcefieldTimeout);
+    forcefieldTimeout = setTimeout(() => {
+        respawnForcefield.visible = false;
+        forcefieldTimeout = null;
+    }, RESPAWN_INVULNERABILITY_DURATION);
+    jumpsUsed = 0;
+    localAvatarAnimator?.stopEmote();
+}
+
+function damagePlayer(amount, now, deathCause) {
+    if (now >= invulnerableUntil) respawnForcefield.visible = false;
+    if (!myCodeCharacter || playerIsDead || now < invulnerableUntil) return false;
+    if (!myCodeCharacter.takeDamage(amount)) return false;
+    if (myCodeCharacter.health === 0) {
+        playerIsDead = true;
+        const message = `${playerName} ${deathCause}`;
+        window.MyScript2Chat?.reportDeath(message);
+        showPlayerDeathMessage(message);
+        charBody.velocity.set(0, 0, 0);
+        charBody.angularVelocity.set(0, 0, 0);
+        charBody.wakeUp();
+        respawnPlayer();
+    }
+    return true;
+}
+
+function showPlayerDeathMessage(message) {
+    let overlay = document.getElementById('playerDeathMessage');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'playerDeathMessage';
+        overlay.setAttribute('role', 'status');
+        overlay.style.cssText = 'position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:2147482000;min-width:min(420px,calc(100vw - 32px));padding:20px 24px;text-align:center;color:#fff;background:rgba(20,20,20,.88);border:1px solid #777;border-radius:8px;box-shadow:0 10px 40px #0009;font:700 24px/1.3 system-ui,sans-serif;pointer-events:none;opacity:0;transition:opacity .15s ease';
+        document.body.appendChild(overlay);
+    }
+    overlay.textContent = `You died! ${message}`;
+    overlay.style.opacity = '1';
+    clearTimeout(overlay.hideTimer);
+    overlay.hideTimer = setTimeout(() => { overlay.style.opacity = '0'; }, 2500);
+}
+
+charBody.addEventListener('collide', event => {
+    if (!event.body?.isVolcanoBlock || !myCodeCharacter) return;
+    const now = performance.now();
+    if (now - lastVolcanoDamageAt < VOLCANO_DAMAGE_COOLDOWN) return;
+    if (damagePlayer(VOLCANO_DAMAGE, now, 'was blown up by a Volcano Block')) lastVolcanoDamageAt = now;
+});
+
+charBody.addEventListener('collide', event => {
+    if (event.body !== bearBody || !myCodeCharacter) return;
+    const now = performance.now();
+    if (now - lastBearDamageAt < BEAR_DAMAGE_COOLDOWN) return;
+    if (damagePlayer(BEAR_DAMAGE, now, 'was slain by Bear')) lastBearDamageAt = now;
+});
+
+charBody.addEventListener('collide', event => {
+    if (event.body !== finalBossBody || !myCodeCharacter || finalBossDefeated) return;
+    const now = performance.now();
+    if (now - lastFinalBossTouchDamageAt < FINAL_BOSS_TOUCH_COOLDOWN) return;
+    if (damagePlayer(FINAL_BOSS_TOUCH_DAMAGE, now, 'was defeated by the Final Boss')) {
+        lastFinalBossTouchDamageAt = now;
+    }
+});
+
+const remotePlayers = new Map();
+
+function remotePlayerColor(id) {
+    let hash = 0;
+    for (let index = 0; index < id.length; index++) {
+        hash = (Math.imul(hash, 31) + id.charCodeAt(index)) | 0;
+    }
+    return [0x38bdf8, 0xf97316, 0xa78bfa, 0x34d399, 0xf472b6][Math.abs(hash) % 5];
+}
+
+function drawRemotePlayerName(canvas, name) {
+    const context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "rgba(15, 23, 42, 0.88)";
+    if (typeof context.roundRect === "function") {
+        context.beginPath();
+        context.roundRect(8, 8, 496, 112, 28);
+        context.fill();
+    } else {
+        context.fillRect(8, 8, 496, 112);
+    }
+    context.fillStyle = "#ffffff";
+    context.font = "bold 46px system-ui, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText((name || "Player").slice(0, 40), 256, 66, 460);
+}
+
+function avatarProfileIsValid(profile) {
+    return profile?.version === 1
+        && Array.isArray(profile.parts)
+        && profile.parts.length > 0
+        && profile.parts.length <= 20
+        && profile.parts.every((part) =>
+            (part.shape === "box" || part.shape === "cylinder")
+            && ["position", "rotation"].every((key) =>
+                Array.isArray(part[key]) && part[key].length === 3
+                && part[key].every(value => Number.isFinite(value) && Math.abs(value) <= 10)
+            )
+            && Array.isArray(part.scale) && part.scale.length === 3
+            && part.scale.every(value => Number.isFinite(value) && value >= 0.05 && value <= 5)
+            && Array.isArray(part.size) && part.size.length === 3
+            && part.size.every(value => Number.isFinite(value) && value > 0 && value <= 8)
+            && /^#[0-9a-f]{6}$/i.test(part.color)
+            && (part.shape !== "cylinder"
+                || (Number.isInteger(part.radialSegments) && part.radialSegments >= 3 && part.radialSegments <= 32))
+        );
+}
+
+function syncAvatarCollision(profile) {
+    if (!charBody) return;
+
+    charBody.shapes = [];
+    charBody.shapeOffsets = [];
+    charBody.shapeOrientations = [];
+    charBody.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 1.5, 0.5)));
+
+    if (!profile || !avatarProfileIsValid(profile)) {
+        charBody.updateMassProperties();
+        return;
+    }
+
+    for (const part of profile.parts) {
+        const [px, py, pz] = part.position || [0, 0, 0];
+        const [rx, ry, rz] = part.rotation || [0, 0, 0];
+        const [sx, sy, sz] = part.size || [1, 1, 1];
+        const offset = new CANNON.Vec3(px, py, pz);
+        const quat = new CANNON.Quaternion();
+        quat.setFromEuler(rx, ry, rz, 'XYZ');
+
+        const partHalf = new CANNON.Vec3(sx / 2, sy / 2, sz / 2);
+        charBody.addShape(new CANNON.Box(partHalf), offset, quat);
+    }
+
+    charBody.updateMassProperties();
+}
+
+function addAvatarParts(group, profile) {
+    for (const part of profile.parts) {
+        const geometry = part.shape === "box"
+            ? new THREE.BoxGeometry(...part.size)
+            : new THREE.CylinderGeometry(
+                part.size[0],
+                part.size[1],
+                part.size[2],
+                part.radialSegments || 8
+            );
+        const mesh = new THREE.Mesh(
+            geometry,
+            new THREE.MeshStandardMaterial({
+                color: part.color,
+                roughness: 0.75,
+                transparent: Number.isFinite(part.opacity) && part.opacity < 1,
+                opacity: Number.isFinite(part.opacity) ? part.opacity : 1
+            })
+        );
+        mesh.position.set(...part.position);
+        mesh.rotation.set(...part.rotation);
+        mesh.scale.set(...part.scale);
+        mesh.userData.bodyPart = part.bodyPart;
+        group.add(mesh);
+    }
+}
+
+function renderEmoteOptions(profile) {
+    const options = document.getElementById('EmoteOptions');
+    const status = document.getElementById('EmoteStatus');
+    options.replaceChildren();
+    const emotes = Array.isArray(profile?.emotes) ? profile.emotes : [];
+    if (!emotes.length) {
+        status.textContent = 'No emotes saved on this avatar yet.';
+        return;
+    }
+    status.textContent = 'Select an emote to play it.';
+    emotes.forEach(emote => {
+        if (typeof emote?.name !== 'string' || !emote.animation) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'button emote-option';
+        button.textContent = emote.name;
+        button.addEventListener('click', () => {
+            if (!localAvatarAnimator?.playEmote(emote)) {
+                status.textContent = `${emote.name} could not be played.`;
+                return;
+            }
+            status.textContent = `Playing ${emote.name}…`;
+            document.getElementById('EmotesFrame').hidden = true;
+            document.getElementById('EmotesButton').setAttribute('aria-expanded', 'false');
+            document.getElementById('MenuFrame').style.display = 'none';
+        });
+        options.appendChild(button);
+    });
+}
+
+window.updateLocalAvatar = (profile) => {
+    for (const part of charMesh.userData.avatarParts || []) {
+        charMesh.remove(part);
+        part.geometry.dispose();
+        part.material.dispose();
+    }
+    charMesh.userData.avatarParts = [];
+
+    if (avatarProfileIsValid(profile)) {
+        addAvatarParts(charMesh, profile);
+        charMesh.userData.avatarParts = [...charMesh.children];
+        charMesh.material.visible = false;
+        syncAvatarCollision(profile);
+        localAvatarProfile = profile;
+        localAvatarAnimator = window.MyCodeCharacter?.createAvatarAnimator(charMesh, profile) || null;
+    } else {
+        charMesh.material.visible = true;
+        syncAvatarCollision(null);
+        localAvatarProfile = null;
+        localAvatarAnimator = null;
+    }
+    renderEmoteOptions(localAvatarProfile);
+};
+
+function createRemotePlayer(player) {
+    const group = new THREE.Group();
+    if (avatarProfileIsValid(player.avatar)) {
+        addAvatarParts(group, player.avatar);
+    } else {
+    const bodyMaterial = new THREE.MeshStandardMaterial({
+        color: remotePlayerColor(player.id),
+        roughness: 0.75
+    });
+    const darkMaterial = new THREE.MeshStandardMaterial({ color: 0x253047, roughness: 0.8 });
+    const skinMaterial = new THREE.MeshStandardMaterial({ color: 0xf1c7a5, roughness: 0.8 });
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.25, 0.48), bodyMaterial);
+    torso.position.y = 0.1;
+    group.add(torso);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 10), skinMaterial);
+    head.position.y = 1.05;
+    group.add(head);
+
+    for (const side of [-1, 1]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.9, 0.38), darkMaterial);
+        leg.position.set(side * 0.23, -0.97, 0);
+        group.add(leg);
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1, 0.3), bodyMaterial);
+        arm.position.set(side * 0.58, 0.12, 0);
+        group.add(arm);
+    }
+    }
+
+    const labelCanvas = document.createElement("canvas");
+    labelCanvas.width = 512;
+    labelCanvas.height = 128;
+    drawRemotePlayerName(labelCanvas, player.name);
+    const labelTexture = new THREE.CanvasTexture(labelCanvas);
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: labelTexture,
+        transparent: true,
+        depthWrite: false
+    }));
+    label.position.y = 1.9;
+    label.scale.set(3.2, 0.8, 1);
+    group.add(label);
+
+    group.userData.targetPosition = new THREE.Vector3();
+    group.userData.targetYaw = 0;
+    group.userData.playerName = player.name;
+    group.userData.labelCanvas = labelCanvas;
+    group.userData.labelTexture = labelTexture;
+    group.userData.avatarSignature = JSON.stringify(player.avatar || null);
+    return group;
+}
+
+function removeRemotePlayer(id, avatar) {
+    scene.remove(avatar);
+    remotePlayers.delete(id);
+    avatar.traverse((object) => {
+        if (!object.isMesh && !object.isSprite) return;
+        object.geometry?.dispose();
+        object.material?.map?.dispose();
+        object.material?.dispose();
+    });
+}
+
+window.updateRemotePlayers = (players, localPlayerId) => {
+    const activeIds = new Set();
+    for (const player of players) {
+        if (player.id === localPlayerId || player.game !== "3d-world" || !player.position) continue;
+        const { x, y, z } = player.position;
+        if (![x, y, z].every(Number.isFinite)) continue;
+        activeIds.add(player.id);
+
+        let avatar = remotePlayers.get(player.id);
+        if (!avatar) {
+            avatar = createRemotePlayer(player);
+            avatar.position.set(x, y, z);
+            avatar.userData.targetPosition.set(x, y, z);
+            scene.add(avatar);
+            remotePlayers.set(player.id, avatar);
+            continue;
+        }
+
+        const target = avatar.userData.targetPosition;
+        const dx = x - target.x;
+        const dz = z - target.z;
+        if (dx * dx + dz * dz > 0.0025) avatar.userData.targetYaw = Math.atan2(dx, dz);
+        target.set(x, y, z);
+        if (avatar.userData.playerName !== player.name) {
+            avatar.userData.playerName = player.name;
+            drawRemotePlayerName(avatar.userData.labelCanvas, player.name);
+            avatar.userData.labelTexture.needsUpdate = true;
+        }
+        const avatarSignature = JSON.stringify(player.avatar || null);
+        if (avatar.userData.avatarSignature !== avatarSignature) {
+            removeRemotePlayer(player.id, avatar);
+            avatar = createRemotePlayer(player);
+            avatar.position.copy(target);
+            avatar.userData.targetPosition.copy(target);
+            avatar.userData.targetYaw = Math.atan2(dx, dz);
+            scene.add(avatar);
+            remotePlayers.set(player.id, avatar);
+        }
+    }
+
+    for (const [id, avatar] of remotePlayers) {
+        if (!activeIds.has(id)) removeRemotePlayer(id, avatar);
+    }
+};
+
+// Controls
+const keys = {};
+let jumpRequested = false;
+let jumpsUsed = 0;
+const touchMovement = { x: 0, y: 0, sprinting: false };
+const mobileJoystick = document.getElementById('mobileJoystick');
+const mobileJoystickKnob = document.getElementById('mobileJoystickKnob');
+let joystickPointerId = null;
+let joystickCenterX = 0;
+let joystickCenterY = 0;
+const joystickRadius = 46;
+
+function updateMobileJoystick(event) {
+    const dx = event.clientX - joystickCenterX;
+    const dy = event.clientY - joystickCenterY;
+    const length = Math.hypot(dx, dy);
+    const scale = length > joystickRadius ? joystickRadius / length : 1;
+    const x = dx * scale;
+    const y = dy * scale;
+    touchMovement.x = Math.abs(x) < 7 ? 0 : x / joystickRadius;
+    touchMovement.y = Math.abs(y) < 7 ? 0 : -y / joystickRadius;
+    mobileJoystickKnob.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+}
+
+function releaseMobileJoystick(event) {
+    if (event.pointerId !== joystickPointerId) return;
+    joystickPointerId = null;
+    touchMovement.x = 0;
+    touchMovement.y = 0;
+    mobileJoystickKnob.style.transform = 'translate(-50%, -50%)';
+}
+
+mobileJoystick.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    joystickPointerId = event.pointerId;
+    const bounds = mobileJoystick.getBoundingClientRect();
+    joystickCenterX = bounds.left + bounds.width / 2;
+    joystickCenterY = bounds.top + bounds.height / 2;
+    mobileJoystick.setPointerCapture(event.pointerId);
+    updateMobileJoystick(event);
+});
+mobileJoystick.addEventListener('pointermove', event => {
+    if (event.pointerId === joystickPointerId) updateMobileJoystick(event);
+});
+mobileJoystick.addEventListener('pointerup', releaseMobileJoystick);
+mobileJoystick.addEventListener('pointercancel', releaseMobileJoystick);
+
+document.getElementById('mobileJumpButton').addEventListener('pointerdown', event => {
+    event.preventDefault();
+    jumpRequested = true;
+});
+document.getElementById('mobileAttackButton').addEventListener('click', () => damageFinalBoss());
+const mobileSprintButton = document.getElementById('mobileSprintButton');
+function setTouchSprint(active) {
+    touchMovement.sprinting = active;
+    mobileSprintButton.setAttribute('aria-pressed', String(active));
+}
+mobileSprintButton.addEventListener('pointerdown', event => {
+    event.preventDefault();
+    mobileSprintButton.setPointerCapture(event.pointerId);
+    setTouchSprint(true);
+});
+for (const eventName of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    mobileSprintButton.addEventListener(eventName, () => setTouchSprint(false));
+}
+
+const JUMP_HOLD_ASCENT_SPEED = 8;
+const limitJumpsCheckbox = document.getElementById("limitJumpsCheckbox");
+const maxJumpsInput = document.getElementById("maxJumpsInput");
+let lastAnimationTime = performance.now();
+limitJumpsCheckbox.addEventListener("change", () => {
+    maxJumpsInput.disabled = !limitJumpsCheckbox.checked;
+});
+window.addEventListener("keydown", e => {
+    const key = e.code === "Space" || e.key === " " ? " " : e.key.toLowerCase();
+    if (key === 'f' && !e.repeat) damageFinalBoss();
+    if (key === " ") {
+        jumpRequested = true;
+        e.preventDefault();
+    }
+    keys[key] = true;
+});
+window.addEventListener("keyup", e => {
+    const key = e.code === "Space" || e.key === " " ? " " : e.key.toLowerCase();
+    keys[key] = false;
+});
+window.addEventListener("blur", () => {
+    Object.keys(keys).forEach(key => { keys[key] = false; });
+    jumpRequested = false;
+    releaseMobileJoystick({ pointerId: joystickPointerId });
+    setTouchSprint(false);
+});
+
+// --- NEW RAYCAST CHECK ---
+// This is the specific fix for the Raycast error
+function isGrounded() {
+    const start = new CANNON.Vec3(charBody.position.x, charBody.position.y - 1.35, charBody.position.z);
+    const end = new CANNON.Vec3(charBody.position.x, charBody.position.y - 1.65, charBody.position.z);
+    const result = new CANNON.RaycastResult();
+    world.raycastClosest(start, end, { skipBackfaces: true }, result);
+    return result.hasHit && result.body !== charBody && result.hitNormalWorld.y > 0.5;
+}
+
+function animate() {
+    requestAnimationFrame(animate);
+    const now = performance.now();
+    const deltaSeconds = Math.min((now - lastAnimationTime) / 1000, 0.1);
+    lastAnimationTime = now;
+    const canControlPlayer = !playerIsDead;
+    const hasTouchMovement = Math.hypot(touchMovement.x, touchMovement.y) > 0.12;
+    const hasMovementInput = canControlPlayer
+        && (keys["w"] || keys["a"] || keys["s"] || keys["d"] || hasTouchMovement);
+    if (myCodeCharacter) {
+        myCodeCharacter.updateStamina(
+            deltaSeconds,
+            canControlPlayer && (keys["shift"] || touchMovement.sprinting) && hasMovementInput
+        );
+    }
+
+    const grounded = isGrounded();
+    if (grounded) jumpsUsed = 0;
+
+    if (canControlPlayer && keys["a"]) yaw += 0.045;
+    if (canControlPlayer && keys["d"]) yaw -= 0.045;
+    
+    const forward = new CANNON.Vec3(Math.sin(yaw), 0, Math.cos(yaw));
+    const speedMultiplier = myCodeCharacter ? myCodeCharacter.speedMultiplier : 1;
+    const force = (grounded ? 50 : 20) * speedMultiplier;
+
+    if (canControlPlayer && keys["w"]) {
+        charBody.velocity.x += forward.x * force * 0.016;
+        charBody.velocity.z += forward.z * force * 0.016;
+    }
+    if (canControlPlayer && keys["s"]) {
+        charBody.velocity.x -= forward.x * force * 0.016;
+        charBody.velocity.z -= forward.z * force * 0.016;
+    }
+    if (canControlPlayer && hasTouchMovement) {
+        const right = new CANNON.Vec3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const moveX = forward.x * touchMovement.y + right.x * touchMovement.x;
+        const moveZ = forward.z * touchMovement.y + right.z * touchMovement.x;
+        const moveLength = Math.hypot(moveX, moveZ);
+        if (moveLength > 0) {
+            charBody.velocity.x += moveX / moveLength * force * 0.016;
+            charBody.velocity.z += moveZ / moveLength * force * 0.016;
+        }
+    }
+
+    if (canControlPlayer && (jumpRequested || (grounded && keys[" "]))) {
+        const maxJumps = Number.parseInt(maxJumpsInput.value, 10);
+        const jumpLimit = Number.isFinite(maxJumps) && maxJumps > 0 ? maxJumps : 1;
+        if (!limitJumpsCheckbox.checked || jumpsUsed < jumpLimit) {
+            charBody.velocity.y = 15;
+            jumpsUsed++;
+        }
+        jumpRequested = false;
+    }
+    if (canControlPlayer && !limitJumpsCheckbox.checked && keys[" "] && jumpsUsed > 0) {
+        charBody.velocity.y = Math.max(charBody.velocity.y, JUMP_HOLD_ASCENT_SPEED);
+    }
+
+    // Respawn
+    if (!playerIsDead && charBody.position.y < -20) {
+        damagePlayer(myCodeCharacter?.health || 100, now, 'fell out of the world');
+    }
+    if (playerIsDead) {
+        charBody.velocity.x = 0;
+        charBody.velocity.z = 0;
+        charBody.velocity.y = 0;
+    }
+    updateBearChase(deltaSeconds);
+    updateFinalBossChase();
+    world.step(1/60);
+    updateVolcanoProjectiles(performance.now());
+    charMesh.position.copy(charBody.position);
+    charMesh.rotation.set(playerSpawnRotation.X, yaw, playerSpawnRotation.Z);
+    bearMesh.position.copy(bearBody.position);
+    finalBossMesh.position.copy(finalBossBody.position);
+    respawnForcefield.visible = !playerIsDead && now < invulnerableUntil;
+    if (respawnForcefield.visible) {
+        const pulse = (Math.sin(now / 120) + 1) / 2;
+        respawnForcefield.material.opacity = 0.2 + pulse * 0.2;
+    }
+    const worldPosition = charMesh.position;
+    document.getElementById('plyPostitonHtml').innerText =
+        `X: ${worldPosition.x.toFixed(2)}, Y: ${worldPosition.y.toFixed(2)}, Z: ${worldPosition.z.toFixed(2)}`;
+    const speed = Math.hypot(charBody.velocity.x, charBody.velocity.y, charBody.velocity.z);
+    document.getElementById('plySpeedHtml').innerText = `Speed: ${speed.toFixed(2)} units/s`;
+    window.MyScript2Presence?.setPosition(
+        charBody.position.x,
+        charBody.position.y,
+        charBody.position.z
+    );
+
+    if (myCodeCharacter && myCodeCharacter.update) {
+        myCodeCharacter.update();
+    }
+    if (localAvatarAnimator) {
+        const horizontalSpeed = Math.hypot(charBody.velocity.x, charBody.velocity.z);
+        localAvatarAnimator.update(deltaSeconds, grounded && hasMovementInput && horizontalSpeed > 0.2);
+    }
+
+    for (const avatar of remotePlayers.values()) {
+        avatar.position.lerp(avatar.userData.targetPosition, 0.2);
+        const yawDifference = Math.atan2(
+            Math.sin(avatar.userData.targetYaw - avatar.rotation.y),
+            Math.cos(avatar.userData.targetYaw - avatar.rotation.y)
+        );
+        avatar.rotation.y += yawDifference * 0.2;
+    }
+
+    if (outlinesEnabled) {
+        updateMeshOutlines();
+        updateHitboxOutlines();
+    }
+    applyLowShineMaterials(scene);
+    renderer.render(scene, camera);
+}
+
+// Export Function
+document.getElementById("GetJsButton").onclick = () => {
+    const boxes = scene.children
+        .filter(obj => obj.type === "Mesh" && obj !== charMesh)
+        .map(mesh => ({
+            name: mesh.name || "Box",
+            matrix: mesh.matrix.toArray().map(n => parseFloat(n.toFixed(5))),
+            color: mesh.material && mesh.material.color ? mesh.material.color.getHex() : 0xffffff
+        }));
+
+    const fogColor = scene.fog && scene.fog.color ? scene.fog.color.getHex() : 0x87ceeb;
+    const fogDensity = scene.fog && Number.isFinite(scene.fog.density) ? scene.fog.density : 0.01;
+    const data = {
+        levelName: "Expanded Sliding World",
+        fog: { type: "FogExp2", color: fogColor, density: fogDensity },
+        staticBoxes: boxes
+    };
+
+    const blob = new Blob([`const worldData = ${JSON.stringify(data, null, 2)};`], { type: 'text/javascript' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'Three.js';
+    link.click();
+}
+document.getElementById("Respawn").onclick = () => {
+    respawnPlayer();
+};
+
+document.getElementById("MenuButton").onclick = function () {
+    let el = document.getElementById("MenuFrame");
+    el.style.display = (el.style.display === "none" || el.style.display === "") ? "block" : "none";
+};
+document.getElementById("EmotesButton").addEventListener('click', () => {
+    const emotes = document.getElementById('EmotesFrame');
+    emotes.hidden = !emotes.hidden;
+    document.getElementById('EmotesButton').setAttribute('aria-expanded', String(!emotes.hidden));
+    if (!emotes.hidden) renderEmoteOptions(localAvatarProfile);
+});
+initWorld();
+
+const outlineButton = document.getElementById('OutlineButton');
+let outlinesEnabled = false;
+function updateMeshOutlines() {
+    scene.traverse(object => {
+        if (!object.isMesh) return;
+
+        let outline = object.userData.debugMeshOutline;
+        if (outline && outline.userData.sourceGeometry !== object.geometry) {
+            object.remove(outline);
+            outline.geometry.dispose();
+            outline.material.dispose();
+            delete object.userData.debugMeshOutline;
+            outline = null;
+        }
+        if (outline) return;
+
+        outline = new THREE.LineSegments(
+            new THREE.EdgesGeometry(object.geometry, 1),
+            new THREE.LineBasicMaterial({ color: 0x00ff88, depthTest: true })
+        );
+        outline.name = 'Debug mesh outline';
+        outline.userData.sourceGeometry = object.geometry;
+        outline.raycast = () => {};
+        object.userData.debugMeshOutline = outline;
+        object.add(outline);
+    });
+}
+
+function clearMeshOutlines() {
+    scene.traverse(object => {
+        const outline = object.userData?.debugMeshOutline;
+        if (!outline) return;
+        object.remove(outline);
+        outline.geometry.dispose();
+        outline.material.dispose();
+        delete object.userData.debugMeshOutline;
+    });
+}
+
+const hitboxOutlineGroup = new THREE.Group();
+hitboxOutlineGroup.name = 'Debug hitboxes';
+hitboxOutlineGroup.raycast = () => {};
+scene.add(hitboxOutlineGroup);
+const hitboxOutlines = new Map();
+
+function createEdgesGeometryFromConvex(shape) {
+    const vertices = [];
+    shape.vertices.forEach(vertex => vertices.push(vertex.x, vertex.y, vertex.z));
+    const indices = [];
+    shape.faces.forEach(face => {
+        for (let i = 1; i < face.length - 1; i++) {
+            indices.push(face[0], face[i], face[i + 1]);
+        }
+    });
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+        'position',
+        new THREE.Float32BufferAttribute(vertices, 3)
+    );
+    geometry.setIndex(indices);
+    const edges = new THREE.EdgesGeometry(geometry, 1);
+    geometry.dispose();
+    return edges;
+}
+
+function updateHitboxOutlines() {
+    const activeKeys = new Set();
+    for (const body of world.bodies) {
+        body.shapes.forEach((shape, index) => {
+            const key = `${body.id}:${index}`;
+            let outline = hitboxOutlines.get(key);
+            if (outline && outline.userData.shape !== shape) {
+                hitboxOutlineGroup.remove(outline);
+                outline.geometry.dispose();
+                outline.material.dispose();
+                hitboxOutlines.delete(key);
+                outline = null;
+            }
+            if (!outline) {
+                let outlineGeometry;
+                if (shape.type === CANNON.Shape.types.BOX) {
+                    const half = shape.halfExtents;
+                    outlineGeometry = new THREE.EdgesGeometry(
+                        new THREE.BoxGeometry(half.x * 2, half.y * 2, half.z * 2)
+                    );
+                } else if (shape.type === CANNON.Shape.types.CONVEXPOLYHEDRON) {
+                    outlineGeometry = createEdgesGeometryFromConvex(shape);
+                } else if (shape.type === CANNON.Shape.types.SPHERE) {
+                    outlineGeometry = new THREE.EdgesGeometry(
+                        new THREE.SphereBufferGeometry(shape.radius, 12, 8),
+                        1
+                    );
+                } else {
+                    console.warn('No debug outline renderer for collider type', shape.type);
+                    return;
+                }
+
+                outline = new THREE.LineSegments(outlineGeometry, new THREE.LineBasicMaterial({
+                    color: 0xff2020,
+                    depthTest: false
+                }));
+                outline.name = shape.type === CANNON.Shape.types.BOX
+                    ? 'Box hitbox outline'
+                    : shape.type === CANNON.Shape.types.SPHERE
+                        ? 'Sphere hitbox outline'
+                        : 'Convex hitbox outline';
+                outline.raycast = () => {};
+                outline.userData.shape = shape;
+                hitboxOutlines.set(key, outline);
+                hitboxOutlineGroup.add(outline);
+            }
+            activeKeys.add(key);
+
+            const offset = body.shapeOffsets[index];
+            const rotation = body.shapeOrientations[index];
+            const worldOffset = body.quaternion.vmult(offset, new CANNON.Vec3());
+            outline.position.set(
+                body.position.x + worldOffset.x,
+                body.position.y + worldOffset.y,
+                body.position.z + worldOffset.z
+            );
+            const worldRotation = body.quaternion.mult(rotation, new CANNON.Quaternion());
+            outline.quaternion.set(worldRotation.x, worldRotation.y, worldRotation.z, worldRotation.w);
+        });
+    }
+
+    for (const [key, outline] of hitboxOutlines) {
+        if (activeKeys.has(key)) continue;
+        hitboxOutlineGroup.remove(outline);
+        outline.geometry.dispose();
+        outline.material.dispose();
+        hitboxOutlines.delete(key);
+    }
+}
+
+function clearHitboxOutlines() {
+    for (const outline of hitboxOutlines.values()) {
+        hitboxOutlineGroup.remove(outline);
+        outline.geometry.dispose();
+        outline.material.dispose();
+    }
+    hitboxOutlines.clear();
+}
+
+outlineButton.addEventListener('click', () => {
+    outlinesEnabled = !outlinesEnabled;
+    if (outlinesEnabled) {
+        updateMeshOutlines();
+        updateHitboxOutlines();
+    } else {
+        clearMeshOutlines();
+        clearHitboxOutlines();
+    }
+    outlineButton.textContent = `Outlines + hitboxes: ${outlinesEnabled ? 'On' : 'Off'}`;
+    outlineButton.setAttribute('aria-pressed', String(outlinesEnabled));
+});
+
+// Helper: map side name to box face index (+X, -X, +Y, -Y, +Z, -Z)
+function sideNameToIndex(side) {
+    if (!side) return null;
+    const s = side.toString().toLowerCase();
+    const map = { right: 0, left: 1, top: 2, bottom: 3, front: 4, back: 5 };
+    return (s in map) ? map[s] : null;
+}
+
+function ensureBoxMaterials(mesh, baseColor) {
+    if (!mesh) return;
+    // recognize BoxBufferGeometry as well
+    const isBox = mesh.geometry && (mesh.geometry.type === 'BoxGeometry' || mesh.geometry.type === 'BoxBufferGeometry' || (mesh.geometry.parameters && mesh.geometry.parameters.width !== undefined && mesh.geometry.parameters.height !== undefined && mesh.geometry.parameters.depth !== undefined));
+    if (!isBox) return;
+    if (!Array.isArray(mesh.material) || mesh.material.length !== 6) {
+        const mats = [];
+        // If there is an existing material, clone it for each face so properties are preserved
+        if (mesh.material && !Array.isArray(mesh.material)) {
+            for (let i = 0; i < 6; i++) mats.push(mesh.material.clone());
+        } else {
+            for (let i = 0; i < 6; i++) mats.push(new THREE.MeshStandardMaterial({ color: baseColor || 0xffffff }));
+        }
+        mesh.material = mats;
+    }
+}
+
+// Add an image texture to a named block on a specified side (right,left,top,bottom,front,back)
+function addImageToBlock(name, imagePath, side = 'front') {
+    return new Promise((resolve, reject) => {
+        const mesh = scene.getObjectByName(name);
+        if (!mesh) { const msg = 'addImageToBlock: no mesh named ' + name; console.warn(msg); return reject(new Error(msg)); }
+        const idx = sideNameToIndex(side);
+        if (idx === null) { const msg = 'addImageToBlock: unknown side ' + side; console.warn(msg); return reject(new Error(msg)); }
+
+        const loader = new THREE.TextureLoader();
+        loader.load(imagePath, tex => {
+            try {
+                if (typeof THREE !== 'undefined' && THREE.sRGBEncoding) tex.encoding = THREE.sRGBEncoding;
+                tex.flipY = false;
+                tex.needsUpdate = true;
+
+                const isBox = mesh.geometry && (mesh.geometry.type === 'BoxGeometry' || mesh.geometry.type === 'BoxBufferGeometry' || (mesh.geometry.parameters && mesh.geometry.parameters.width !== undefined && mesh.geometry.parameters.height !== undefined && mesh.geometry.parameters.depth !== undefined));
+                if (isBox) {
+                    const baseMat = (!Array.isArray(mesh.material) && mesh.material) ? mesh.material : (Array.isArray(mesh.material) ? mesh.material[0] : null);
+                    const baseColor = baseMat && baseMat.color ? baseMat.color.getHex() : 0xffffff;
+                    ensureBoxMaterials(mesh, baseColor);
+                    if (!Array.isArray(mesh.material) || mesh.material.length < 6) {
+                        const msg = 'addImageToBlock: failed to ensure 6 materials for ' + name;
+                        console.warn(msg);
+                        return reject(new Error(msg));
+                    }
+                    const prev = mesh.material[idx];
+                    if (prev && prev.map) { try { prev.map.dispose(); } catch(e) {} prev.map = null; }
+                    mesh.material[idx].map = tex;
+                    mesh.material[idx].needsUpdate = true;
+                    mesh.material = mesh.material.slice();
+                    mesh.needsUpdate = true;
+                } else {
+                    if (Array.isArray(mesh.material)) {
+                        mesh.material.forEach(m => { if (m.map) { try { m.map.dispose(); } catch(e) {} } m.map = tex; m.needsUpdate = true; });
+                        mesh.material = mesh.material.slice();
+                    } else if (mesh.material) {
+                        if (mesh.material.map) { try { mesh.material.map.dispose(); } catch(e) {} }
+                        mesh.material.map = tex;
+                        mesh.material.needsUpdate = true;
+                    } else {
+                        const msg = 'addImageToBlock: mesh has no material to apply texture to ' + name;
+                        console.warn(msg);
+                        return reject(new Error(msg));
+                    }
+                    mesh.needsUpdate = true;
+                }
+                resolve(mesh);
+            } catch (e) { console.warn('addImageToBlock error', e); reject(e); }
+        }, undefined, err => {
+            const msg = 'Texture load error for ' + imagePath + ' ' + err;
+            console.warn(msg, err);
+            reject(new Error(msg));
+        });
+    });
+}
+
+// expose helper to console
+window.addImageToBlock = addImageToBlock;
+// expose helper to console
+window.addImageToBlock = addImageToBlock;
+
+// Debug helpers and UI wiring
+function populateMeshList() {
+    const sel = document.getElementById('meshSelect');
+    if (!sel) return;
+    sel.innerHTML = '';
+    scene.traverse(obj => {
+        if (obj.type === 'Mesh' && obj !== charMesh) {
+            const opt = document.createElement('option');
+            opt.value = obj.name || obj.uuid;
+            opt.text = obj.name || obj.uuid;
+            sel.appendChild(opt);
+        }
+    });
+}
+
+function listSceneMeshes() {
+    console.log('Meshes in scene:');
+    scene.traverse(obj => {
+        if (obj.type === 'Mesh' && obj !== charMesh) {
+            console.log(obj.name || obj.uuid, 'uv?', !!(obj.geometry && obj.geometry.attributes && obj.geometry.attributes.uv), 'geom?', obj.userData && obj.userData.geom);
+        }
+    });
+}
+
+function ensureMeshHasUVs(mesh) {
+    if (!mesh || !mesh.geometry) return false;
+    if (mesh.geometry.attributes && mesh.geometry.attributes.uv) return true;
+    const g = mesh.userData && mesh.userData.geom;
+    if (g && g.type === 'Box' && g.width && g.height && g.depth) {
+        const newGeom = new THREE.BoxGeometry(g.width, g.height, g.depth);
+        if (mesh.geometry.dispose) mesh.geometry.dispose();
+        mesh.geometry = newGeom;
+        return true;
+    }
+    console.warn('ensureMeshHasUVs: cannot auto-generate UVs for', mesh.name || mesh.uuid);
+    return false;
+}
+
+const refreshBtn = document.getElementById('RefreshMeshesButton');
+if (refreshBtn) refreshBtn.onclick = populateMeshList;
+const applyBtn = document.getElementById('ApplyImageButton');
+if (applyBtn) applyBtn.onclick = () => {
+    const sel = document.getElementById('meshSelect');
+    if (!sel) { console.warn('meshSelect missing'); return; }
+    const name = sel.value;
+    const imagePath = document.getElementById('imagePathInput').value;
+    const side = document.getElementById('sideSelect').value;
+    const mesh = scene.getObjectByName(name);
+    if (!mesh) { console.warn('No mesh selected or found:', name); return; }
+    if (!(mesh.geometry && mesh.geometry.attributes && mesh.geometry.attributes.uv)) {
+        const ok = ensureMeshHasUVs(mesh);
+        if (!ok) { console.warn('Mesh has no UVs and auto-generation failed'); }
+    }
+    addImageToBlock(name, imagePath, side);
+};
+
+// auto-populate list after world init
+setTimeout(populateMeshList, 200);
+
+// Click-to-select helper: pick mesh under mouse and set as selected
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let selectedMesh = null;
+function onClickSelect(event) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, camera);
+    const intersects = raycaster.intersectObjects(scene.children, true);
+    for (let i = 0; i < intersects.length; i++) {
+        const obj = intersects[i].object;
+        if (obj === charMesh) continue;
+        selectedMesh = obj;
+        console.log('Selected mesh', selectedMesh.name || selectedMesh.uuid);
+        const sel = document.getElementById('meshSelect');
+        if (sel) {
+            // ensure option exists
+            let opt = Array.from(sel.options).find(o => o.value === (selectedMesh.name || selectedMesh.uuid));
+            if (!opt) {
+                opt = document.createElement('option');
+                opt.value = selectedMesh.name || selectedMesh.uuid;
+                opt.text = selectedMesh.name || selectedMesh.uuid;
+                sel.appendChild(opt);
+            }
+            sel.value = selectedMesh.name || selectedMesh.uuid;
+        }
+    }
+}
+renderer.domElement.addEventListener('click', onClickSelect);
+
+// Auto-apply a texture to a mesh after initialization (flexible search and logging)
+const AUTO_APPLY_NAME = "429189e0-cd00-4a18-b31a-8dd587b08406"; // try exact match first
+const AUTO_APPLY_PATH = "../assets/Icons/New Area.png"; // image path (adjust if needed)
+const autoStatus = document.createElement('span');
+autoStatus.style.color = '#fff';
+autoStatus.style.marginLeft = '8px';
+autoStatus.id = 'autoApplyStatus';
+const menuFrame = document.getElementById('MenuFrame');
+if (menuFrame) menuFrame.appendChild(autoStatus);
+
+setTimeout(() => {
+    let m = scene.getObjectByName(AUTO_APPLY_NAME);
+    if (!m) {
+        // try case-insensitive contains
+        scene.traverse(obj => {
+            if (!m && obj.type === 'Mesh' && obj.name && /image part/i.test(obj.name)) m = obj;
+        });
+    }
+    if (!m) {
+        console.log('autoApply: no exact match; listing candidate meshes:');
+        const names = [];
+        scene.traverse(obj => {
+            if (obj.type === 'Mesh' && obj !== charMesh) names.push(obj.name || obj.uuid);
+        });
+        console.log(names);
+        autoStatus.innerText = 'Auto-apply: no exact match; pick from dropdown';
+        return;
+    }
+    console.log('autoApply: using mesh', m.name || m.uuid);
+    autoStatus.innerText = 'Auto-apply: found ' + (m.name || m.uuid);
+
+    // ensure UVs
+    if (!(m.geometry && m.geometry.attributes && m.geometry.attributes.uv)) {
+        const ok = ensureMeshHasUVs(m);
+        console.log('autoApply: ensureMeshHasUVs ->', ok);
+    }
+
+    // encode path to handle spaces
+    const path = encodeURI(AUTO_APPLY_PATH);
+    const sides = ['back','front','right','left','top','bottom'];
+    let tried = 0;
+    function trySide() {
+        if (tried >= sides.length) {
+            autoStatus.innerText = 'Auto-apply: failed to apply texture';
+            console.warn('autoApply: all sides failed for', m.name || m.uuid);
+            return;
+        }
+        const side = sides[tried++];
+        autoStatus.innerText = 'Auto-apply: trying ' + side + '...';
+        addImageToBlock(m.name || m.uuid, path, side)
+            .then(() => { autoStatus.innerText = 'Auto-apply: applied to ' + side; console.log('autoApply: applied to', side); })
+            .catch(err => { console.warn('autoApply: failed for', side, err); trySide(); });
+    }
+    trySide();
+}, 800);
+animate();
+</script>
+
+</body>
+</html>
