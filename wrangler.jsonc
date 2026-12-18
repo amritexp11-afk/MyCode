@@ -1,7 +1,32 @@
 {
   "name": "mycode",
+  "main": "./worker.mjs",
   "compatibility_date": "2026-12-17",
   "assets": {
-    "directory": "./Htmls"
+    "directory": "./Htmls",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*",
+      "/_presence/*",
+      "/health"
+    ]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PRESENCE_CHAT",
+        "class_name": "PresenceChat"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PresenceChat"
+      ]
+    }
+  ]
+}
   }
 }
