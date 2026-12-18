@@ -1332,8 +1332,7 @@
   // --- Presence Module ---
   const presenceScript = document.querySelector("script[data-game]");
   const game = presenceScript?.dataset.game || "3d-world";
-  const apiBase = presenceScript?.dataset.apiBase
-    || (location.protocol === "file:" ? "http://127.0.0.1:8765" : location.origin);
+  const apiBase = "https://mycode.mycode-web.workers.dev";
   const storage = window.localStorage;
   const playerIdKey = "myscript2_player_id";
   const playerId = sessionStorage.getItem(playerIdKey)

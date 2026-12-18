@@ -4,7 +4,7 @@ const chatToggle = true;
     if (!chatToggle) return;
 
     const playerName = new URLSearchParams(location.search).get('username12')?.trim().slice(0, 40) || 'Player';
-    const apiBase = location.protocol === 'file:' ? 'http://127.0.0.1:8765' : location.origin;
+    const apiBase = 'https://mycode.mycode-web.workers.dev';
     const apiUrl = `${apiBase}/api/chat`;
     const playerIdKey = 'myscript2_player_id';
     const playerId = sessionStorage.getItem(playerIdKey)
