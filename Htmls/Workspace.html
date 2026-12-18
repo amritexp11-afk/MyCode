@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111d">
+  <title>Workspace | MyCode</title>
+  <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #07111d; color: #e6f3ff; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 15% 0, #123550, transparent 38%), #07111d; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 22px clamp(18px, 5vw, 72px); border-bottom: 1px solid #263d52; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
+    header p { margin: 6px 0 0; color: #a9bfd3; }
+    nav { display: flex; flex-wrap: wrap; gap: 9px; }
+    a, button { font: inherit; }
+    .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid #3b668a; border-radius: 8px; color: white; background: #15334d; text-decoration: none; cursor: pointer; }
+    .button:hover { background: #1d4b70; }
+    .button.primary { border-color: #45bafa; background: #1673a8; }
+    main { width: min(1120px, 92vw); margin: 36px auto; }
+    .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
+    .toolbar h2 { margin: 0; }
+    #status { min-height: 1.5em; color: #a9bfd3; }
+    .projects { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+    .card { display: flex; min-height: 185px; flex-direction: column; padding: 20px; border: 1px solid #29445e; border-radius: 14px; background: linear-gradient(145deg, #10243a, #0b1725); box-shadow: 0 14px 34px #0005; }
+    .card h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+    .card p { margin: 0 0 18px; color: #a9bfd3; font-size: 13px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
+    .empty { grid-column: 1 / -1; padding: 28px; border: 1px dashed #38516a; border-radius: 12px; color: #a9bfd3; text-align: center; }
+    .note { margin-top: 24px; color: #a9bfd3; font-size: 13px; line-height: 1.6; }
+    @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>MyCode Workspace</h1>
+      <p>Your 3D Studio projects, saved in this browser.</p>
+    </div>
+    <nav aria-label="Workspace navigation">
+      <a class="button" href="Home.html">Home</a>
+      <a class="button" href="3DGame-Maker-Home.html">Open Studio</a>
+      <a class="button primary" href="Publish.html">Published games</a>
+    </nav>
+  </header>
+  <main>
+    <div class="toolbar">
+      <h2>My projects</h2>
+      <span id="status" role="status" aria-live="polite"></span>
+    </div>
+    <section id="project-list" class="projects" aria-label="Saved projects"></section>
+    <p class="note">Publishing uploads a copy of your project to MyCode so it can be shared. Projects made in 3D Game Maker are stored in this browser until you publish them.</p>
+  </main>
+  <script>
+    (() => {
+      const PROJECTS_KEY = "myscript2_3d_projects";
+      const PUBLISHED_KEY = "myscript2_published_projects";
+      const list = document.getElementById("project-list");
+      const status = document.getElementById("status");
+
+      function readArray(key) {
+        const value = JSON.parse(localStorage.getItem(key) || "[]");
+        return Array.isArray(value) ? value : [];
+      }
+
+      function readPublishedMap() {
+        try {
+          const value = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || "{}");
+          return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+        } catch (error) {
+          status.textContent = `Could not read publish history: ${error.message}`;
+          return {};
+        }
+      }
+
+      function addButton(label, href, primary = false) {
+        const link = document.createElement("a");
+        link.className = `button${primary ? " primary" : ""}`;
+        link.href = href;
+        link.textContent = label;
+        return link;
+      }
+
+      function render() {
+        list.replaceChildren();
+        let projects;
+        try {
+          projects = readArray(PROJECTS_KEY).filter((project) => project && typeof project.id === "string");
+        } catch (error) {
+          status.textContent = `Could not read saved projects: ${error.message}`;
+          return;
+        }
+        const published = readPublishedMap();
+        projects.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+        if (!projects.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "No saved projects yet. Open the 3D Studio to create one.";
+          list.appendChild(empty);
+          return;
+        }
+
+        for (const project of projects) {
+          const card = document.createElement("article");
+          card.className = "card";
+          const title = document.createElement("h3");
+          title.textContent = project.name || "Untitled project";
+          const details = document.createElement("p");
+          const count = project.scene?.items?.length || 0;
+          details.textContent = `${count} object${count === 1 ? "" : "s"} · Updated ${project.updatedAt ? new Date(project.updatedAt).toLocaleString() : "just now"}`;
+          const actions = document.createElement("div");
+          actions.className = "actions";
+          actions.appendChild(addButton("Open in Studio", `3DGame-Maker.html?project=${encodeURIComponent(project.id)}`));
+          actions.appendChild(addButton("Publish", `Publish.html?project=${encodeURIComponent(project.id)}`, true));
+          if (typeof published[project.id] === "string") {
+            actions.appendChild(addButton("View published", `Publish.html?game=${encodeURIComponent(published[project.id])}`));
+          }
+          card.append(title, details, actions);
+          list.appendChild(card);
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>

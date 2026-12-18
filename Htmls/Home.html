@@ -88,6 +88,11 @@
       cursor: pointer;
     }
     .logout:hover { background: #ffffff18; }
+    .workspace-link {
+      display: inline-flex;
+      align-items: center;
+      text-decoration: none;
+    }
     main {
       max-width: 1120px;
       margin: 0 auto;
@@ -470,6 +475,7 @@
     </div>
     <div class="topbar-right">
       <img id="player-icon" class="avatar" alt="Player Icon" width="32" height="32" style="display:none;">
+      <a class="logout workspace-link" href="Workspace.html">Workspace</a>
       <button class="logout" id="logout" type="button">Logout</button>
     </div>
   </header>
@@ -479,7 +485,8 @@
     <p class="intro">Try Playing a Game made by Us</p>
     <h1>MyCode Games</h1>
     <div id="mycode-games-list" class="mycode-games-grid"></div>
-    <!-- Make one for MyCode and other games published by other people -->
+    <h1>Community Games</h1>
+    <p id="community-games-status" class="intro" role="status" aria-live="polite">Loading published games…</p>
     <div id="games-list" class="games-grid"></div>
     <div id="game-details-container"></div>
   </main>
@@ -1011,6 +1018,32 @@
     const gamesList = document.getElementById("games-list");
     gamesList.append(...COMMUNITY_GAMES.map(createGameContainer));
 
+    async function loadCommunityGames() {
+      const status = document.getElementById("community-games-status");
+      try {
+        const response = await fetch("https://mycode.mycode-web.workers.dev/api/published-games", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+        if (!Array.isArray(data.games)) throw new Error("The published-games response is invalid.");
+        const games = data.games.map(game => ({
+          imageSrc: FALLBACK_GAME_ICON,
+          altText: game.name || "Published game",
+          gameName: game.name || "Untitled game",
+          gameLink: `Publish.html?game=${encodeURIComponent(game.id)}`,
+          genre: "Community game",
+          status: "Published",
+          controls: "Open in Studio",
+          description: game.description || `Published by ${game.author || "a MyCode creator"}.`
+        }));
+        COMMUNITY_GAMES.push(...games);
+        ALL_GAMES.push(...games);
+        gamesList.replaceChildren(...games.map(createGameContainer));
+        status.textContent = games.length ? `${games.length} published game${games.length === 1 ? "" : "s"}.` : "No community games published yet.";
+      } catch (error) {
+        status.textContent = `Could not load community games: ${error.message}`;
+      }
+    }
+
     function syncDetailViewWithUrl() {
       const params = new URLSearchParams(window.location.search);
       if (params.has("game")) {
@@ -1024,6 +1057,7 @@
 
     syncDetailViewWithUrl();
     window.addEventListener("popstate", syncDetailViewWithUrl);
+    loadCommunityGames();
 
     (() => {
       const username = localStorage.getItem("current_user") || "";

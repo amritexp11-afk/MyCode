@@ -1,9 +1,13 @@
 const STATE_KEY = "api-state";
+const PUBLISHED_CATALOG_KEY = "published-catalog";
 const PRESENCE_TTL_MS = 45_000;
 const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
 const GAME_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
 const AVATAR_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 const MAX_BODY_BYTES = 8192;
+const MAX_PUBLISHED_GAME_BYTES = 512 * 1024;
+const MAX_PUBLISHED_GAMES = 500;
+const PUBLISHED_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 
 function jsonResponse(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -42,9 +46,9 @@ function printable(value) {
   return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
 }
 
-async function readJson(request) {
+async function readJson(request, maxBytes = MAX_BODY_BYTES) {
   const contentLength = Number(request.headers.get("Content-Length"));
-  if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     throw new Error("Request body size is invalid.");
   }
   if (!request.body) throw new Error("Request body size is invalid.");
@@ -56,7 +60,7 @@ async function readJson(request) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       await reader.cancel();
       throw new Error("Request body size is invalid.");
     }
@@ -172,11 +176,19 @@ export class PresenceChat {
     const path = url.pathname;
     const isPlayers = path === "/api/players" || path === "/_presence/players";
     const isChat = path === "/api/chat";
+    const isPublishedCatalog = path === "/api/published-games";
+    const publishedGameId = path.startsWith("/api/published-games/")
+      ? path.slice("/api/published-games/".length)
+      : null;
+    const isPublishedGame = publishedGameId !== null;
     const isHealth = path === "/_presence/health" || path === "/health";
     const isLeave = path === "/_presence/leave";
     const isHeartbeat = path === "/_presence/heartbeat";
 
-    if (!isPlayers && !isChat && !isHealth && !isLeave && !isHeartbeat) {
+    if (
+      !isPlayers && !isChat && !isPublishedCatalog && !isPublishedGame
+      && !isHealth && !isLeave && !isHeartbeat
+    ) {
       return jsonResponse(404, { error: "Unknown API endpoint." });
     }
     if (request.method === "OPTIONS") return emptyResponse();
@@ -186,13 +198,15 @@ export class PresenceChat {
     if ((isPlayers || isChat) && request.method === "GET") {
       return isPlayers ? this.getPlayers(url) : this.getMessages(url);
     }
-    if ((isPlayers || isChat || isLeave || isHeartbeat) && request.method === "POST") {
+    if (isPublishedCatalog && request.method === "GET") return this.getPublishedGames();
+    if (isPublishedGame && request.method === "GET") return this.getPublishedGame(publishedGameId);
+    if ((isPlayers || isChat || isLeave || isHeartbeat || isPublishedCatalog) && request.method === "POST") {
       return this.post(request, path);
     }
     return new Response(null, {
       status: 405,
       headers: {
-        "Allow": isHealth ? "GET, OPTIONS" : "GET, POST, OPTIONS",
+        "Allow": isHealth || isPublishedGame ? "GET, OPTIONS" : "GET, POST, OPTIONS",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
         "Access-Control-Allow-Headers": "Content-Type",
@@ -238,13 +252,91 @@ export class PresenceChat {
   async post(request, path) {
     let payload;
     try {
-      payload = await readJson(request);
+      payload = await readJson(
+        request,
+        path === "/api/published-games" ? MAX_PUBLISHED_GAME_BYTES : MAX_BODY_BYTES,
+      );
     } catch (error) {
       return jsonResponse(400, { error: `Invalid request: ${error.message}` });
     }
 
     if (path === "/api/chat") return this.postChat(payload);
+    if (path === "/api/published-games") return this.publishGame(payload);
     return this.postPlayer(payload, path);
+  }
+
+  async getPublishedGames() {
+    const catalog = (await this.ctx.storage.get(PUBLISHED_CATALOG_KEY)) || [];
+    return jsonResponse(200, { games: catalog });
+  }
+
+  async getPublishedGame(id) {
+    if (!PUBLISHED_ID_PATTERN.test(id)) return jsonResponse(400, { error: "Invalid game id." });
+    const game = await this.ctx.storage.get(`published-game:${id}`);
+    if (!game) return jsonResponse(404, { error: "Published game not found." });
+    return jsonResponse(200, { game });
+  }
+
+  async publishGame(payload) {
+    const project = payload.project;
+    if (
+      !project || typeof project !== "object" || Array.isArray(project)
+      || !project.scene || typeof project.scene !== "object" || Array.isArray(project.scene)
+      || project.scene.version !== 1 || !Array.isArray(project.scene.items)
+      || project.scene.items.length > 1000
+      || (project.scene.scripts !== undefined && !Array.isArray(project.scene.scripts))
+    ) {
+      return jsonResponse(400, { error: "A version 1 Studio project is required." });
+    }
+
+    let name;
+    let author;
+    try {
+      name = cleanRequiredText(payload.name, 60, "Game name");
+      author = cleanRequiredText(payload.author || "MyCode Creator", 40, "Creator name");
+    } catch (error) {
+      return jsonResponse(400, { error: error.message });
+    }
+    const description = typeof payload.description === "string"
+      ? printable(payload.description.trim()).slice(0, 500)
+      : "";
+    const sourceProjectId = typeof payload.sourceProjectId === "string"
+      ? payload.sourceProjectId.slice(0, 80)
+      : "";
+    const id = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    const game = {
+      id,
+      name,
+      description,
+      author,
+      sourceProjectId,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      scene: project.scene,
+    };
+    if (new TextEncoder().encode(JSON.stringify(game)).byteLength > MAX_PUBLISHED_GAME_BYTES) {
+      return jsonResponse(413, { error: "Published game must be smaller than 512 KB." });
+    }
+
+    const metadata = {
+      id,
+      name,
+      description,
+      author,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const stored = await this.ctx.storage.transaction(async (storage) => {
+      const catalog = (await storage.get(PUBLISHED_CATALOG_KEY)) || [];
+      if (catalog.length >= MAX_PUBLISHED_GAMES) return false;
+      catalog.unshift(metadata);
+      await storage.put(PUBLISHED_CATALOG_KEY, catalog);
+      await storage.put(`published-game:${id}`, game);
+      return true;
+    });
+    if (!stored) return jsonResponse(429, { error: "The public game catalog is full." });
+    return jsonResponse(201, { game: metadata });
   }
 
   async postPlayer(payload, path) {
@@ -340,11 +432,16 @@ const API_PATHS = new Set([
   "/_presence/health",
   "/health",
 ]);
+const isPublishedGamePath = (path) => /^\/api\/published-games\/[^/]+$/.test(path);
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (API_PATHS.has(url.pathname)) {
+    if (
+      API_PATHS.has(url.pathname)
+      || url.pathname === "/api/published-games"
+      || isPublishedGamePath(url.pathname)
+    ) {
       const id = env.PRESENCE_CHAT.idFromName("global");
       return env.PRESENCE_CHAT.get(id).fetch(request);
     }

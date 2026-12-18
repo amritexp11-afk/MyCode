@@ -3,14 +3,14 @@ import test from "node:test";
 import worker, { PresenceChat } from "../worker.mjs";
 
 class MemoryStorage {
-  value;
+  values = new Map();
 
-  async get() {
-    return this.value;
+  async get(key) {
+    return this.values.get(key);
   }
 
-  async put(_key, value) {
-    this.value = structuredClone(value);
+  async put(key, value) {
+    this.values.set(key, structuredClone(value));
   }
 
   async transaction(callback) {
@@ -51,6 +51,28 @@ test("chat POST assigns a sequence returned by GET", async () => {
   assert.equal((await polled.json()).messages.length, 1);
 });
 
+test("publishing stores a project and exposes its public catalog entry", async () => {
+  const api = createApi();
+  const response = await api.fetch(new Request("https://example.test/api/published-games", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({
+      name: "Test World",
+      description: "A test game",
+      author: "Creator",
+      sourceProjectId: "local-project",
+      project: { id: "local-project", scene: { version: 1, items: [], scripts: [] } },
+    }),
+  }));
+  assert.equal(response.status, 201);
+  const published = (await response.json()).game;
+
+  const catalog = await api.fetch(new Request("https://example.test/api/published-games"));
+  assert.equal((await catalog.json()).games[0].id, published.id);
+  const details = await api.fetch(new Request(`https://example.test/api/published-games/${published.id}`));
+  assert.deepEqual((await details.json()).game.scene, { version: 1, items: [], scripts: [] });
+});
+
 test("unsupported methods return 405 and Worker routes API separately from assets", async () => {
   const api = createApi();
   const response = await api.fetch(new Request("https://example.test/api/players", { method: "PUT" }));
@@ -61,12 +83,16 @@ test("unsupported methods return 405 and Worker routes API separately from asset
   const assets = { fetch: async (request) => { assetRequest = request; return new Response("asset"); } };
   const namespace = {
     idFromName: (name) => name,
-    get: () => ({ fetch: async () => new Response("api") }),
+    get: () => ({ fetch: async (request) => new Response(new URL(request.url).pathname) }),
   };
   assert.equal(await (await worker.fetch(new Request("https://example.test/api/chat"), {
     PRESENCE_CHAT: namespace,
     ASSETS: assets,
-  })).text(), "api");
+  })).text(), "/api/chat");
+  assert.equal(await (await worker.fetch(new Request("https://example.test/api/published-games"), {
+    PRESENCE_CHAT: namespace,
+    ASSETS: assets,
+  })).text(), "/api/published-games");
   assert.equal(await (await worker.fetch(new Request("https://example.test/Home.html"), {
     PRESENCE_CHAT: namespace,
     ASSETS: assets,

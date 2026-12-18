@@ -3,1048 +3,264 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#34495e">
-  <title>MyCode</title>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "../assets/three.module.js"
-      }
-    }
-  </script>
+  <meta name="theme-color" content="#07111d">
+  <title>Publish | MyCode</title>
   <style>
+    :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #07111d; color: #e6f3ff; }
     * { box-sizing: border-box; }
-    html, body { min-width: 280px; min-height: 100%; margin: 0; }
-    body {
-      color: #1e293b;
-      background: #f1f5f9;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
-    }
-    .topbar {
-      display: flex;
-      min-height: 41px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 3px 12px 3px 10px;
-      background: #34495e;
-      gap: 10px;
-    }
-    .brand-balance {
-      display: flex;
-      min-height: 34px;
-      align-items: center;
-      gap: 12px;
-      padding: 4px 12px;
-      border-radius: 9px;
-      color: #1f2937;
-      background: #f8fafc;
-    }
-    .brand {
-      color: #1f2937;
-      font-size: 14px;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .balances {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      color: #475569;
-      white-space: nowrap;
-    }
-    .balance {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .balance img {
-      display: block;
-      width: 16px;
-      height: 16px;
-      object-fit: contain;
-    }
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1px solid #cbd5e1;
-      background: #e2e8f0;
-    }
-    .logout {
-      min-height: 29px;
-      padding: 5px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
-      color: #fff;
-      background: transparent;
-      font: inherit;
-      cursor: pointer;
-    }
-    .logout:hover { background: #ffffff18; }
-    main {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 19px 20px 36px;
-    }
-    h1 {
-      margin-top: 2px;
-      margin-bottom: 30px;
-      font-size: 30px;
-      font-weight: 700;
-    }
-    .intro {
-      margin: 0 0 22px;
-      font-size: 13px;
-      color: #475569;
-    }
-    .games-grid,
-    .mycode-games-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-      align-items: flex-start;
-      margin-bottom: 24px;
-    }
-    .gc {
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background-color: #ffffff;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      width: 300px;
-      padding: 0;
-    }
-    .gc .image-container {
-      width: 100%;
-      height: 150px;
-      overflow: hidden;
-      background-color: #e2e8f0;
-    }
-    .gc .image-container img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .gcOptions {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px 12px;
-      border-top: 1px solid #e2e8f0;
-      background-color: #f8fafc;
-    }
-    .gcOptions .more-button,
-    .gcOptions .game-link {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 5px;
-      font-size: 12px;
-      font-family: inherit;
-      line-height: 1;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .gcOptions .more-button {
-      border: 1px solid #cbd5e1;
-      background-color: #ffffff;
-      color: #1e293b;
-    }
-    .gcOptions .more-button:hover {
-      background-color: #f1f5f9;
-    }
-    .gcOptions .game-link {
-      color: #fff;
-      background: #0084ff;
-      text-decoration: none;
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-weight: 600;
-    }
-    .gcOptions .game-link:hover {
-      background: #006ce6;
-    }
-    .gcOptions .game-link:focus-visible,
-    .gcOptions .more-button:focus-visible,
-    .logout:focus-visible,
-    .game-detail-play:focus-visible,
-    .game-detail-close:focus-visible {
-      outline: 2px solid #0f766e;
-      outline-offset: 2px;
-    }
-
-    /* Full-screen game detail view */
-    #game-details-container:empty {
-      display: none;
-    }
-    #game-details-container:not(:empty) {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      overflow-y: auto;
-      background: #f1f5f9;
-      padding: 24px;
-    }
-    .game-detail-panel {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-      overflow: hidden;
-      width: 100%;
-      max-width: 1120px;
-      min-height: calc(100vh - 48px);
-      min-height: calc(100dvh - 48px);
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    .game-detail-hero {
-      display: grid;
-      grid-template-columns: minmax(300px, 520px) 1fr;
-      gap: 28px;
-      padding: 28px;
-      align-items: center;
-    }
-    .game-detail-media {
-      width: 100%;
-      aspect-ratio: 16 / 10;
-      border-radius: 10px;
-      overflow: hidden;
-      background: #0f172a;
-      border: 1px solid #e2e8f0;
-    }
-    .game-detail-media img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .game-detail-info {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-width: 0;
-    }
-    .game-detail-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .game-detail-title {
-      margin: 0;
-      font-size: 28px;
-      font-weight: 700;
-      color: #0f172a;
-      line-height: 1.2;
-    }
-    .game-detail-close {
-      padding: 8px 14px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      background: #f8fafc;
-      color: #334155;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .game-detail-close:hover {
-      background: #e2e8f0;
-    }
-    .game-detail-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .game-stat {
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 10px 14px;
-      min-width: 120px;
-    }
-    .game-stat-label {
-      display: block;
-      font-size: 11px;
-      color: #64748b;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .game-stat-value {
-      display: block;
-      margin-top: 3px;
-      font-size: 14px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .game-detail-desc {
-      margin: 0;
-      font-size: 15px;
-      line-height: 1.6;
-      color: #334155;
-    }
-    .game-detail-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding-top: 8px;
-    }
-    .game-detail-play {
-      height: 46px;
-      padding: 0 32px;
-      border: none;
-      border-radius: 8px;
-      background: #0084ff;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .game-detail-play:hover {
-      background: #006ce6;
-    }
-
-    body.theme-dark {
-      color: #e2e8f0;
-      background: #0f172a;
-    }
-    body.theme-dark .topbar {
-      background: #1e293b;
-    }
-    body.theme-dark .brand-balance {
-      color: #f8fafc;
-      background: #0f172a;
-    }
-    body.theme-dark .brand {
-      color: #f8fafc;
-    }
-    body.theme-dark .balances {
-      color: #cbd5e1;
-    }
-    body.theme-dark .intro {
-      color: #94a3b8;
-    }
-    body.theme-dark .gc {
-      border-color: #334155;
-      background-color: #1e293b;
-      box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
-    }
-    body.theme-dark .gc .image-container {
-      background-color: #0f172a;
-    }
-    body.theme-dark .gcOptions {
-      border-top-color: #334155;
-      background-color: #172033;
-    }
-    body.theme-dark .gcOptions .more-button {
-      border-color: #475569;
-      background-color: #1e293b;
-      color: #e2e8f0;
-    }
-    body.theme-dark .gcOptions .more-button:hover {
-      background-color: #334155;
-    }
-    body.theme-dark #game-details-container:not(:empty) {
-      background: #0f172a;
-    }
-    body.theme-dark .game-detail-panel {
-      background: #1e293b;
-      border-color: #334155;
-      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.65);
-    }
-    body.theme-dark .game-detail-media {
-      border-color: #334155;
-    }
-    body.theme-dark .game-detail-title,
-    body.theme-dark .game-stat-value {
-      color: #f8fafc;
-    }
-    body.theme-dark .game-detail-close {
-      border-color: #475569;
-      background: #0f172a;
-      color: #e2e8f0;
-    }
-    body.theme-dark .game-detail-close:hover {
-      background: #334155;
-    }
-    body.theme-dark .game-stat {
-      background: #0f172a;
-      border-color: #334155;
-    }
-    body.theme-dark .game-stat-label {
-      color: #94a3b8;
-    }
-    body.theme-dark .game-detail-desc {
-      color: #cbd5e1;
-    }
-
-    @media (max-width: 760px) {
-      #game-details-container:not(:empty) {
-        padding: 12px;
-      }
-      .game-detail-panel {
-        min-height: calc(100vh - 24px);
-        min-height: calc(100dvh - 24px);
-        justify-content: flex-start;
-      }
-      .game-detail-hero {
-        grid-template-columns: 1fr;
-        padding: 18px;
-        gap: 18px;
-      }
-      .game-detail-title {
-        font-size: 22px;
-      }
-      .game-detail-play {
-        width: 100%;
-      }
-    }
-
-    @media (max-width: 380px) {
-      .brand-balance { gap: 8px; padding-inline: 8px; }
-      .balances { gap: 7px; font-size: 11px; }
-      .balance { gap: 3px; }
-      .balance img { width: 14px; height: 14px; }
-      main { padding-inline: 16px; }
-      .gc { width: 100%; max-width: 300px; }
-    }
+    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 15% 0, #123550, transparent 38%), #07111d; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 22px clamp(18px, 5vw, 72px); border-bottom: 1px solid #263d52; }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
+    header p { margin: 6px 0 0; color: #a9bfd3; }
+    nav { display: flex; flex-wrap: wrap; gap: 9px; }
+    a, button, input, textarea { font: inherit; }
+    .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid #3b668a; border-radius: 8px; color: white; background: #15334d; text-decoration: none; cursor: pointer; }
+    .button:hover { background: #1d4b70; }
+    .button.primary { border-color: #45bafa; background: #1673a8; }
+    button:disabled { cursor: wait; opacity: .65; }
+    main { width: min(1050px, 92vw); margin: 36px auto; }
+    .panel { margin-bottom: 28px; padding: clamp(18px, 4vw, 28px); border: 1px solid #29445e; border-radius: 14px; background: linear-gradient(145deg, #10243a, #0b1725); box-shadow: 0 14px 34px #0005; }
+    .panel h2 { margin: 0 0 8px; }
+    .muted, #status { color: #a9bfd3; }
+    #status { min-height: 1.5em; }
+    form { display: grid; gap: 14px; max-width: 720px; margin-top: 20px; }
+    label { display: grid; gap: 6px; font-weight: 600; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid #38516a; border-radius: 8px; color: #e6f3ff; background: #07111d; }
+    textarea { min-height: 110px; resize: vertical; }
+    .form-actions, .share-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .share-row input { flex: 1 1 320px; }
+    .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+    .game-card { display: flex; min-height: 175px; flex-direction: column; padding: 17px; border: 1px solid #29445e; border-radius: 11px; background: #0b1725; }
+    .game-card h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+    .game-card p { margin: 0 0 14px; color: #a9bfd3; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .game-card .button { margin-top: auto; }
+    .notice { margin-top: 18px; color: #f5d994; font-size: 13px; line-height: 1.55; }
+    [hidden] { display: none !important; }
+    @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
   </style>
 </head>
 <body>
-  <aside style="position: fixed; bottom: 8px; left: 10px; z-index: 9999; line-height: 0;">
-  <iframe
-    id="versionFrame"
-    src="../assets/Def/VersionImportEmbed.html"
-    style="border: none; overflow: hidden; display: block; width: 0; height: 0;"
-    scrolling="no"
-    title="Version Display"
-  ></iframe>
-
-  <script>
-    window.addEventListener('message', (event) => {
-      if (event.data && event.data.type === 'resizeVersionEmbed') {
-        const frame = document.getElementById('versionFrame');
-        if (frame) {
-          frame.style.width = `${event.data.width}px`;
-          frame.style.height = `${event.data.height}px`;
-        }
-      }
-    });
-  </script>
-</aside>
-  <header class="topbar">
-    <div class="brand-balance">
-      <a class="brand" href="Home.html">MyCode</a>
-      <div class="balances" aria-label="Player balances">
-        <span class="balance">
-          <img src="../assets/Icons/Credit.png" alt="Credits">
-          <span id="credits-value">0.00$ Credits</span>
-        </span>
-        <span class="balance">
-          <img src="../assets/Icons/Tix.png" alt="Tix">
-          <span id="tix-value">0.00 Tix</span>
-        </span>
-      </div>
+  <header>
+    <div>
+      <h1>Publish a game</h1>
+      <p>Share a copy of a project from your 3D Studio workspace.</p>
     </div>
-    <div class="topbar-right">
-      <img id="player-icon" class="avatar" alt="Player Icon" width="32" height="32" style="display:none;">
-      <button class="logout" id="logout" type="button">Logout</button>
-    </div>
+    <nav aria-label="Publishing navigation">
+      <a class="button" href="Home.html">Home</a>
+      <a class="button" href="Workspace.html">Workspace</a>
+    </nav>
   </header>
-
   <main>
-    <h1 id="welcome-title">Welcome to MyCode</h1>
-    <p class="intro">Try Playing a Game made by Us</p>
-    <h1>MyCode Games</h1>
-    <div id="mycode-games-list" class="mycode-games-grid"></div>
-    <!-- Make one for MyCode and other games published by other people -->
-    <div id="games-list" class="games-grid"></div>
-    <div id="game-details-container"></div>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="publish-section" class="panel" hidden>
+      <h2 id="project-title">Project</h2>
+      <p class="muted">Publishing uploads a copy. Later edits to your browser project will not change this published version.</p>
+      <form id="publish-form">
+        <label>
+          Game title
+          <input id="game-name" maxlength="60" required>
+        </label>
+        <label>
+          Description
+          <textarea id="game-description" maxlength="500" placeholder="Tell people what your game is about"></textarea>
+        </label>
+        <label>
+          Creator name
+          <input id="creator-name" maxlength="40" required>
+        </label>
+        <div class="form-actions">
+          <button class="button primary" id="publish-button" type="submit">Publish game</button>
+          <a class="button" href="Workspace.html">Cancel</a>
+        </div>
+      </form>
+      <div id="share-result" hidden>
+        <p>Your game is published. Share this link:</p>
+        <div class="share-row">
+          <input id="share-link" readonly aria-label="Published game link">
+          <button class="button" id="copy-link" type="button">Copy link</button>
+          <a class="button" id="view-game" href="#">View game</a>
+        </div>
+      </div>
+    </section>
+
+    <section id="game-section" class="panel" hidden>
+      <h2 id="public-game-title">Published game</h2>
+      <p id="public-game-description" class="muted"></p>
+      <p id="public-game-author" class="muted"></p>
+      <button class="button primary" id="import-game" type="button">Open project in Studio</button>
+      <p class="notice">This imports a copy into your browser. Review the creator's scripts before pressing Play in Studio.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="catalog-title">
+      <h2 id="catalog-title">Community games</h2>
+      <p class="muted">Published projects shared by MyCode creators.</p>
+      <div id="public-games" class="games" aria-live="polite"></div>
+    </section>
   </main>
-
-<script src="../assets/Scripts/mobileSupport.js"></script>
-<script src="../assets/Scripts/character.js"></script>
   <script>
-    (function () {
-      const THEME_STORAGE_KEY = "mycode_theme";
-      const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      function getRequestedThemeMode() {
-        const params = new URLSearchParams(window.location.search);
-        const rawParam = (params.get("theme") || "").toLowerCase().trim();
-        if (["light", "dark", "system"].includes(rawParam)) {
-          localStorage.setItem(THEME_STORAGE_KEY, rawParam);
-          return rawParam;
-        }
-        const saved = (localStorage.getItem(THEME_STORAGE_KEY) || "system").toLowerCase().trim();
-        return ["light", "dark", "system"].includes(saved) ? saved : "system";
-      }
-
-      function resolveTheme(mode) {
-        if (mode === "dark") return "dark";
-        if (mode === "light") return "light";
-        return systemDarkQuery.matches ? "dark" : "light";
-      }
-
-      function applyHomeTheme() {
-        const mode = getRequestedThemeMode();
-        const effective = resolveTheme(mode);
-        document.body.classList.toggle("theme-dark", effective === "dark");
-        const metaTheme = document.querySelector('meta[name="theme-color"]');
-        if (metaTheme) {
-          metaTheme.setAttribute("content", effective === "dark" ? "#1e293b" : "#34495e");
-        }
-      }
-
-      window.getMyCodeThemeMode = getRequestedThemeMode;
-      applyHomeTheme();
-
-      systemDarkQuery.addEventListener("change", () => {
-        if (getRequestedThemeMode() === "system") {
-          applyHomeTheme();
-        }
-      });
-
-      const brandLink = document.querySelector(".brand");
-      if (brandLink) {
-        brandLink.addEventListener("click", (event) => {
-          event.preventDefault();
-          const targetUrl = new URL("Home.html", window.location.href);
-          targetUrl.searchParams.set("theme", getRequestedThemeMode());
-          window.location.href = targetUrl.toString();
-        });
-      }
-    })();
-  </script>
-  <script>
-    (function () {
-      const STORAGE_KEYS = [
-        "myscript2_avatar",
-        "mycode_avatar_config",
-        "avatar_config",
-        "character_config",
-        "avatar_color",
-        "shirt_color",
-        "skin_color",
-        "pants_color"
-      ];
-
-      function parseColor(val, fallback) {
-        if (typeof val === "number" && Number.isFinite(val)) return val;
-        if (typeof val === "string" && val.trim()) {
-          const cleaned = val.trim().replace(/^#/, "");
-          const num = parseInt(cleaned, 16);
-          if (!Number.isNaN(num)) return num;
-        }
-        return fallback;
-      }
-
-      function hasValidParts(p) {
-        return Boolean(p && typeof p === "object" && Array.isArray(p.parts) && p.parts.length > 0);
-      }
-
-      function getAvatarOptions() {
-        let color = 0x4b7bec;
-        let skinColor = 0xf4c29f;
-        let pantsColor = 0x2d3a4b;
-        let parts = null;
-        let profile = null;
-
-        try {
-          const rawSavedProfile = localStorage.getItem("myscript2_avatar");
-          if (rawSavedProfile) {
-            const parsedSavedProfile = JSON.parse(rawSavedProfile);
-            if (hasValidParts(parsedSavedProfile)) {
-              profile = parsedSavedProfile;
-              parts = parsedSavedProfile.parts;
-            }
-          }
-        } catch (_) {}
-
-        for (const key of ["mycode_avatar_config", "avatar_config", "character_config"]) {
-          const raw = localStorage.getItem(key);
-          if (!raw) continue;
-          try {
-            const data = JSON.parse(raw);
-            if (data && typeof data === "object") {
-              color = parseColor(data.shirtColor ?? data.color, color);
-              skinColor = parseColor(data.skinColor, skinColor);
-              pantsColor = parseColor(data.pantsColor, pantsColor);
-              if (hasValidParts(data.parts)) {
-                parts = data.parts;
-              } else if (data.parts && typeof data.parts === "object") {
-                parts = data.parts;
-              }
-
-              if (hasValidParts(data.profile)) {
-                profile = data.profile;
-                parts = data.profile.parts;
-              } else if (hasValidParts(data)) {
-                profile = data;
-                parts = data.parts;
-              }
-              break;
-            }
-          } catch (_) {}
-        }
-
-        return { color, skinColor, pantsColor, parts, profile };
-      }
-
-      function buildAvatarSnapshotDataUrl(opts) {
-        if (!window.THREE || typeof window.THREE.WebGLRenderer !== "function") {
-          return null;
-        }
-
-        const characterApi = window.Character || window.character || window.MyCodeCharacter || null;
-        const builderFn =
-          typeof window.createCharacter === "function"
-            ? window.createCharacter
-            : typeof window.buildAvatarMesh === "function"
-              ? window.buildAvatarMesh
-              : characterApi && typeof characterApi.createCharacter === "function"
-                ? characterApi.createCharacter.bind(characterApi)
-                : characterApi && typeof characterApi.buildAvatarMesh === "function"
-                  ? characterApi.buildAvatarMesh.bind(characterApi)
-                  : null;
-
-        if (!builderFn) return null;
-
-        const size = 128;
-        const renderer = new THREE.WebGLRenderer({
-          antialias: true,
-          alpha: true,
-          preserveDrawingBuffer: true
-        });
-        renderer.setSize(size, size, false);
-
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-
-        const ambient = new THREE.AmbientLight(0xffffff, 1.15);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
-        dirLight.position.set(2, 4, 3);
-        scene.add(ambient, dirLight);
-
-        const avatarObj = builderFn(opts);
-        const target = avatarObj && avatarObj.mesh ? avatarObj.mesh : avatarObj;
-        if (!target || typeof target.add !== "function") {
-          renderer.dispose();
-          return null;
-        }
-
-        scene.add(target);
-        target.updateMatrixWorld(true);
-
-        const box = new THREE.Box3().setFromObject(target);
-        const center = new THREE.Vector3();
-        const sizeVec = new THREE.Vector3();
-
-        if (!box.isEmpty()) {
-          box.getCenter(center);
-          box.getSize(sizeVec);
-          const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z, 1);
-          const fovRad = (camera.fov * Math.PI) / 180;
-          const dist = (maxDim / (2 * Math.tan(fovRad / 2))) * 1.45;
-          camera.position.set(center.x, center.y, center.z + dist);
-          camera.lookAt(center.x, center.y, center.z);
-        } else {
-          camera.position.set(0, 1.4, 5.5);
-          camera.lookAt(0, 1.1, 0);
-        }
-
-        renderer.render(scene, camera);
-
-        let dataUrl = null;
-        try {
-          dataUrl = renderer.domElement.toDataURL("image/png");
-        } catch (_) {}
-
-        renderer.dispose();
-        return dataUrl;
-      }
-
-      function refreshPlayerIcon() {
-        const img = document.getElementById("player-icon");
-        if (!img) return false;
-
-        const opts = getAvatarOptions();
-        const dataUrl = buildAvatarSnapshotDataUrl(opts);
-
-        if (dataUrl) {
-          img.src = dataUrl;
-          img.style.display = "inline-block";
-          return true;
-        }
-
-        const hexColor = "#" + ((opts.color >>> 0) & 0xffffff).toString(16).padStart(6, "0");
-        img.style.backgroundColor = hexColor;
-        img.style.display = "inline-block";
-        return false;
-      }
-
-      window.getAvatarOptions = getAvatarOptions;
-      window.refreshPlayerIcon = refreshPlayerIcon;
-
-      let tries = 0;
-      function initialLoad() {
-        tries += 1;
-        if (!refreshPlayerIcon() && tries < 60) {
-          setTimeout(initialLoad, 100);
-        }
-      }
-
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initialLoad, { once: true });
-      } else {
-        initialLoad();
-      }
-
-      window.addEventListener("storage", (event) => {
-        if (!event.key || STORAGE_KEYS.includes(event.key)) {
-          refreshPlayerIcon();
-        }
-      });
-
-      window.addEventListener("focus", () => {
-        refreshPlayerIcon();
-      });
-
-      window.addEventListener("mycode:avatarUpdated", () => {
-        refreshPlayerIcon();
-      });
-
-      if (window.MobileSupport && typeof window.MobileSupport.isMobile === "function") {
-        console.log(window.MobileSupport.isMobile() ? "Running on mobile" : "Running on computer");
-      }
-
-      window.addEventListener("mobileSupport:change", (event) => {
-        console.log("Device state updated:", event.detail);
-      });
-    })();
-  </script>
-  <script>
-    const FALLBACK_GAME_ICON = "../assets/Icons/3DGame.png";
-
-    const MYCODE_GAMES = [
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "3D Game",
-        gameName: "3D Game",
-        gameLink: "Html.html",
-        genre: "3D Action",
-        status: "Playable",
-        controls: "WASD + Mouse",
-        description: "Jump into an interactive 3D world built for MyCode. Explore the space, test movement, and jump straight into gameplay."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "3D Game Maker",
-        gameName: "3D Game Maker",
-        gameLink: "3DGame-Maker-Home.html",
-        genre: "Creation Studio",
-        status: "Playable",
-        controls: "Click + Keyboard",
-        description: "Manage and launch your MyCode 3D projects before opening the studio workspace."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "3D Game Studio",
-        gameName: "3D Game Studio",
-        gameLink: "3DGame-Maker.html",
-        genre: "3D Editor",
-        status: "Playable",
-        controls: "Mouse + Shortcuts",
-        description: "Build scenes with blocks, shapes, physics, scripts, and custom R6 avatars inside the 3D Game Maker studio."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "Convert",
-        gameName: "Convert",
-        gameLink: "Convert.html",
-        genre: "Utility",
-        status: "Playable",
-        controls: "Click + Input",
-        description: "Launch the Convert tool in MyCode to transform and process formats quickly."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "Count Sub",
-        gameName: "Count Sub",
-        gameLink: "Count Sub.html",
-        genre: "Utility",
-        status: "Playable",
-        controls: "Click + Input",
-        description: "Open Count Sub to run quick counting and text/substring calculations."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "More",
-        gameName: "More",
-        gameLink: "More.html",
-        genre: "Directory",
-        status: "Playable",
-        controls: "Click",
-        description: "Browse additional MyCode pages, tools, and extras."
-      }
-    ];
-
-    const COMMUNITY_GAMES = [];
-    const ALL_GAMES = [...MYCODE_GAMES, ...COMMUNITY_GAMES];
-
-    const currentUrl = new URL(window.location.href);
-    if (!currentUrl.searchParams.has("checks.games")) {
-      currentUrl.searchParams.set("checks.games", "true");
-      window.history.replaceState({}, "", currentUrl.toString());
-    }
-
-    function buildGameUrl(baseHref, username) {
-      const targetUrl = new URL(baseHref, window.location.href);
-      if (username) {
-        targetUrl.searchParams.set("username12", username);
-      }
-      const themeMode = typeof window.getMyCodeThemeMode === "function"
-        ? window.getMyCodeThemeMode()
-        : "system";
-      targetUrl.searchParams.set("theme", themeMode);
-      return targetUrl.toString();
-    }
-
-    function clearGameQueryParams() {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.delete("game");
-      nextUrl.searchParams.delete("gameLink");
-      window.history.replaceState({}, "", nextUrl.toString());
-    }
-
-    function closeGameDetails() {
-      const detailsContainer = document.getElementById("game-details-container");
-      detailsContainer.innerHTML = "";
-      document.body.style.overflow = "";
-      clearGameQueryParams();
-    }
-
-    function moreAboutGame(gameDataOrName, gameLinkFallback) {
-      const detailsContainer = document.getElementById("game-details-container");
-      detailsContainer.innerHTML = "";
-      document.body.style.overflow = "hidden";
-
-      const matchedGame = typeof gameDataOrName === "object" && gameDataOrName !== null
-        ? gameDataOrName
-        : ALL_GAMES.find(
-            (g) => g.gameName === gameDataOrName || g.gameLink === gameLinkFallback
-          ) || {
-            imageSrc: FALLBACK_GAME_ICON,
-            altText: gameDataOrName || "Game",
-            gameName: gameDataOrName || "Game Details",
-            gameLink: gameLinkFallback || "Html.html",
-            genre: "Arcade",
-            status: "Playable",
-            controls: "Keyboard / Mouse",
-            description: "Launch this MyCode game to start playing."
-          };
-
-      const panel = document.createElement("section");
-      panel.className = "game-detail-panel";
-      panel.setAttribute("aria-label", `${matchedGame.gameName} details`);
-
-      const hero = document.createElement("div");
-      hero.className = "game-detail-hero";
-
-      const media = document.createElement("div");
-      media.className = "game-detail-media";
-      const thumb = document.createElement("img");
-      thumb.src = matchedGame.imageSrc || FALLBACK_GAME_ICON;
-      thumb.alt = matchedGame.altText;
-      thumb.addEventListener("error", () => {
-        if (thumb.src !== new URL(FALLBACK_GAME_ICON, window.location.href).href) {
-          thumb.src = FALLBACK_GAME_ICON;
-        }
-      });
-      media.appendChild(thumb);
-
-      const info = document.createElement("div");
-      info.className = "game-detail-info";
-
-      const header = document.createElement("div");
-      header.className = "game-detail-header";
-
-      const title = document.createElement("h2");
-      title.className = "game-detail-title";
-      title.textContent = matchedGame.gameName;
-
-      const closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.className = "game-detail-close";
-      closeBtn.textContent = "Back";
-      closeBtn.addEventListener("click", closeGameDetails);
-
-      header.append(title, closeBtn);
-
-      const meta = document.createElement("div");
-      meta.className = "game-detail-meta";
-
-      const stats = [
-        { label: "Genre", value: matchedGame.genre },
-        { label: "Status", value: matchedGame.status },
-        { label: "Controls", value: matchedGame.controls }
-      ];
-
-      for (const item of stats) {
-        const statBox = document.createElement("div");
-        statBox.className = "game-stat";
-
-        const statLabel = document.createElement("span");
-        statLabel.className = "game-stat-label";
-        statLabel.textContent = item.label;
-
-        const statValue = document.createElement("span");
-        statValue.className = "game-stat-value";
-        statValue.textContent = item.value;
-
-        statBox.append(statLabel, statValue);
-        meta.appendChild(statBox);
-      }
-
-      const desc = document.createElement("p");
-      desc.className = "game-detail-desc";
-      desc.textContent = matchedGame.description;
-
-      const actions = document.createElement("div");
-      actions.className = "game-detail-actions";
-
-      const playBtn = document.createElement("button");
-      playBtn.type = "button";
-      playBtn.className = "game-detail-play";
-      playBtn.textContent = "Play";
-      playBtn.addEventListener("click", () => {
-        const username = localStorage.getItem("current_user") || "";
-        window.location.href = buildGameUrl(matchedGame.gameLink, username);
-      });
-
-      actions.appendChild(playBtn);
-      info.append(header, meta, desc, actions);
-      hero.append(media, info);
-      panel.appendChild(hero);
-      detailsContainer.appendChild(panel);
-      detailsContainer.scrollTop = 0;
-    }
-
-    function createGameContainer(game) {
-      const gameContainer = document.createElement("div");
-      gameContainer.className = "gc";
-
-      const imageContainer = document.createElement("div");
-      imageContainer.className = "image-container";
-
-      const gameImage = document.createElement("img");
-      gameImage.src = game.imageSrc || FALLBACK_GAME_ICON;
-      gameImage.alt = game.altText;
-      gameImage.addEventListener("error", () => {
-        if (gameImage.src !== new URL(FALLBACK_GAME_ICON, window.location.href).href) {
-          gameImage.src = FALLBACK_GAME_ICON;
-        }
-      });
-
-      imageContainer.appendChild(gameImage);
-      gameContainer.appendChild(imageContainer);
-
-      const gcOptions = document.createElement("div");
-      gcOptions.className = "gcOptions";
-
-      const moreButton = document.createElement("button");
-      moreButton.className = "more-button";
-      moreButton.type = "button";
-      moreButton.textContent = "More";
-
-      moreButton.addEventListener("click", () => {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set("checks.games", "true");
-        nextUrl.searchParams.set("game", game.gameName);
-        nextUrl.searchParams.set("gameLink", game.gameLink);
-        window.history.pushState({}, "", nextUrl.toString());
-        moreAboutGame(game);
-      });
-
-      const gameLinkElement = document.createElement("a");
-      gameLinkElement.className = "game-link";
-      gameLinkElement.href = game.gameLink;
-      gameLinkElement.textContent = game.gameName;
-      gameLinkElement.title = game.gameName;
-      gameLinkElement.addEventListener("click", (event) => {
-        event.preventDefault();
-        const username = localStorage.getItem("current_user") || "";
-        window.location.href = buildGameUrl(game.gameLink, username);
-      });
-
-      gcOptions.append(moreButton, gameLinkElement);
-      gameContainer.appendChild(gcOptions);
-
-      return gameContainer;
-    }
-
-    const mycodeGamesList = document.getElementById("mycode-games-list");
-    mycodeGamesList.append(...MYCODE_GAMES.map(createGameContainer));
-
-    const gamesList = document.getElementById("games-list");
-    gamesList.append(...COMMUNITY_GAMES.map(createGameContainer));
-
-    function syncDetailViewWithUrl() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("game")) {
-        moreAboutGame(params.get("game"), params.get("gameLink") || "Html.html");
-      } else {
-        const detailsContainer = document.getElementById("game-details-container");
-        detailsContainer.innerHTML = "";
-        document.body.style.overflow = "";
-      }
-    }
-
-    syncDetailViewWithUrl();
-    window.addEventListener("popstate", syncDetailViewWithUrl);
-
     (() => {
-      const username = localStorage.getItem("current_user") || "";
-      if (username) {
-        document.getElementById("welcome-title").textContent = `Welcome to MyCode, ${username}`;
+      const API_BASE = "https://mycode.mycode-web.workers.dev";
+      const PROJECTS_KEY = "myscript2_3d_projects";
+      const PUBLISHED_KEY = "myscript2_published_projects";
+      const status = document.getElementById("status");
+      const projectId = new URLSearchParams(location.search).get("project");
+      const gameId = new URLSearchParams(location.search).get("game");
+      let localProject = null;
+      let publishedGame = null;
+
+      async function request(url, options) {
+        const response = await fetch(url, { cache: "no-store", ...options });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+        return data;
       }
 
-      const credits = Number.parseFloat(localStorage.getItem("credits") || "0");
-      const tix = Number.parseFloat(localStorage.getItem("tix") || "0");
-      document.getElementById("credits-value").textContent =
-        `${Number.isFinite(credits) ? credits.toFixed(2) : "0.00"}$ Credits`;
-      document.getElementById("tix-value").textContent =
-        `${Number.isFinite(tix) ? tix.toFixed(2) : "0.00"} Tix`;
+      function readProjects() {
+        const projects = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+        if (!Array.isArray(projects)) throw new Error("Saved projects data is invalid.");
+        return projects;
+      }
 
-      document.getElementById("logout").addEventListener("click", () => {
-        localStorage.removeItem("session_token");
-        localStorage.removeItem("current_user");
-        const loginUrl = new URL("Log-in.html", window.location.href);
-        loginUrl.searchParams.set("theme", window.getMyCodeThemeMode());
-        window.location.href = loginUrl.toString();
+      function makeCard(game) {
+        const card = document.createElement("article");
+        card.className = "game-card";
+        const title = document.createElement("h3");
+        title.textContent = game.name || "Untitled game";
+        const description = document.createElement("p");
+        description.textContent = game.description || `By ${game.author || "MyCode creator"}`;
+        const link = document.createElement("a");
+        link.className = "button primary";
+        link.href = `Publish.html?game=${encodeURIComponent(game.id)}`;
+        link.textContent = "View project";
+        card.append(title, description, link);
+        return card;
+      }
+
+      async function renderCatalog() {
+        const container = document.getElementById("public-games");
+        try {
+          const data = await request(`${API_BASE}/api/published-games`);
+          container.replaceChildren();
+          if (!Array.isArray(data.games) || !data.games.length) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No games have been published yet.";
+            container.appendChild(empty);
+            return;
+          }
+          data.games.forEach((game) => container.appendChild(makeCard(game)));
+        } catch (error) {
+          container.textContent = `Could not load published games: ${error.message}`;
+        }
+      }
+
+      async function showLocalProject() {
+        document.getElementById("publish-section").hidden = false;
+        try {
+          localProject = readProjects().find((project) => project.id === projectId);
+          if (!localProject || !localProject.scene || localProject.scene.version !== 1) {
+            throw new Error("That saved project could not be found. Open Workspace and choose a saved project.");
+          }
+          document.getElementById("project-title").textContent = `Publishing: ${localProject.name || "Untitled project"}`;
+          document.getElementById("game-name").value = localProject.name || "";
+          document.getElementById("creator-name").value = (localStorage.getItem("current_user") || "MyCode Creator").slice(0, 40);
+        } catch (error) {
+          status.textContent = error.message;
+          document.getElementById("publish-form").hidden = true;
+        }
+      }
+
+      async function showPublishedGame() {
+        const data = await request(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`);
+        publishedGame = data.game;
+        document.getElementById("game-section").hidden = false;
+        document.getElementById("public-game-title").textContent = publishedGame.name;
+        document.getElementById("public-game-description").textContent = publishedGame.description || "No description provided.";
+        document.getElementById("public-game-author").textContent = `Created by ${publishedGame.author || "MyCode creator"}`;
+      }
+
+      document.getElementById("publish-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!localProject) return;
+        const button = document.getElementById("publish-button");
+        button.disabled = true;
+        status.textContent = "Publishing…";
+        try {
+          const data = await request(`${API_BASE}/api/published-games`, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify({
+              name: document.getElementById("game-name").value.trim(),
+              description: document.getElementById("game-description").value.trim(),
+              author: document.getElementById("creator-name").value.trim(),
+              sourceProjectId: localProject.id,
+              project: localProject,
+            }),
+          });
+          const shareUrl = new URL(`Publish.html?game=${encodeURIComponent(data.game.id)}`, location.href).href;
+          document.getElementById("share-link").value = shareUrl;
+          document.getElementById("view-game").href = shareUrl;
+          document.getElementById("share-result").hidden = false;
+          status.textContent = "Your project has been published.";
+          try {
+            const map = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || "{}");
+            map[localProject.id] = data.game.id;
+            localStorage.setItem(PUBLISHED_KEY, JSON.stringify(map));
+          } catch (error) {
+            status.textContent += ` Share link is ready, but local publish history could not be saved: ${error.message}`;
+          }
+          await renderCatalog();
+        } catch (error) {
+          status.textContent = `Could not publish game: ${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
       });
+
+      document.getElementById("copy-link").addEventListener("click", async () => {
+        const input = document.getElementById("share-link");
+        try {
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = "Share link copied.";
+        } catch (error) {
+          input.select();
+          status.textContent = `Could not copy automatically: ${error.message}. Select and copy the link.`;
+        }
+      });
+
+      document.getElementById("import-game").addEventListener("click", async () => {
+        if (!publishedGame) return;
+        status.textContent = "Loading project into Studio…";
+        try {
+          const projectId = `published-${publishedGame.id}`;
+          const projects = readProjects();
+          const imported = {
+            id: projectId,
+            name: publishedGame.name,
+            updatedAt: new Date().toISOString(),
+            scene: publishedGame.scene,
+          };
+          const index = projects.findIndex((project) => project.id === projectId);
+          if (index === -1) projects.push(imported);
+          else projects[index] = imported;
+          localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+          location.href = `3DGame-Maker.html?project=${encodeURIComponent(projectId)}`;
+        } catch (error) {
+          status.textContent = `Could not import project: ${error.message}`;
+        }
+      });
+
+      (async () => {
+        if (projectId) await showLocalProject();
+        if (gameId) {
+          try {
+            await showPublishedGame();
+          } catch (error) {
+            status.textContent = `Could not load published game: ${error.message}`;
+          }
+        }
+        await renderCatalog();
+      })();
     })();
   </script>
 </body>
