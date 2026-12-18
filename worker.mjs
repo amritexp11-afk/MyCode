@@ -150,10 +150,10 @@ function validatePosition(value, game) {
 }
 
 function cleanRequiredText(value, maxLength, label) {
-  if (typeof value !== "string" || !value.trim() || value.length > maxLength) {
+  if (typeof value !== "string" || !value.trim() || Array.from(value).length > maxLength) {
     throw new Error(`${label} must contain 1-${maxLength} characters.`);
   }
-  const clean = printable(value.trim()).slice(0, maxLength);
+  const clean = Array.from(printable(value.trim())).slice(0, maxLength).join("");
   if (!clean) throw new Error(`${label} cannot be empty.`);
   return clean;
 }
@@ -221,8 +221,8 @@ export class PresenceChat {
   }
 
   async getMessages(url) {
-    const game = url.searchParams.get("game") || "3d-world";
-    const afterValue = url.searchParams.get("after") || "0";
+    const game = url.searchParams.get("game") ?? "3d-world";
+    const afterValue = url.searchParams.get("after") ?? "0";
     if (!validGame(game) || !/^[+-]?\d+$/.test(afterValue)) {
       return jsonResponse(400, { error: "Invalid chat query." });
     }
