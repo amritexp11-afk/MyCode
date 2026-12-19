@@ -155,6 +155,19 @@ test("whispers are visible only to the sender and an online recipient in scope",
   assert.equal((await getFor("player_sender")).length, 1);
   assert.equal((await getFor("player_target")).length, 1);
   assert.equal((await getFor("player_other")).length, 0);
+
+  const legacyHeartbeat = await api.fetch(new Request("https://example.test/api/players", {
+    method: "POST",
+    body: JSON.stringify({
+      id: "player_target",
+      name: "Target",
+      game: "3d-world",
+      server: "alpha",
+    }),
+  }));
+  assert.equal(legacyHeartbeat.status, 200);
+  assert.equal((await getFor("player_target")).length, 1);
+
   const withoutPlayerId = await api.fetch(new Request(
     "https://example.test/api/chat?game=3d-world&scope=server&server=alpha",
   ));
