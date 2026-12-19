@@ -84,6 +84,8 @@
     <section id="project-list" class="projects" aria-label="Saved projects"></section>
     <p class="note">Publishing uploads a copy of your project to MyCode so it can be shared. Projects made in 3D Game Maker are stored in this browser until you publish them.</p>
   </main>
+  <script src="../assets/Scripts/theme.js"></script>
+  <script src="../assets/Scripts/User.js"></script>
   <script>
     (() => {
       const PROJECTS_KEY = "myscript2_3d_projects";
@@ -153,7 +155,14 @@
         }
       }
 
-      render();
+      status.textContent = "Checking sign-in…";
+      window.User.CheckUser().then((user) => {
+        if (!user) return;
+        status.textContent = `Signed in as ${user.username}`;
+        render();
+      }).catch((error) => {
+        status.textContent = `Could not verify sign-in: ${error.message}`;
+      });
     })();
   </script>
 </body>

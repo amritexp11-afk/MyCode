@@ -6,35 +6,63 @@
   <meta name="theme-color" content="#07111d">
   <title>Publish | MyCode</title>
   <style>
-    :root { color-scheme: dark; font-family: "Segoe UI", sans-serif; background: #07111d; color: #e6f3ff; }
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", sans-serif;
+      --page: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f3f4;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+      --accent: #1a73e8;
+      --shadow: 0 1px 3px #20212424;
+      background: var(--page);
+      color: var(--text);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17191c;
+      --surface: #202328;
+      --surface-alt: #292d33;
+      --text: #e8eaed;
+      --muted: #bdc1c6;
+      --border: #3c4043;
+      --accent: #8ab4f8;
+      --shadow: 0 1px 3px #0006;
+    }
     * { box-sizing: border-box; }
-    body { min-height: 100vh; margin: 0; background: radial-gradient(circle at 15% 0, #123550, transparent 38%), #07111d; }
-    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 22px clamp(18px, 5vw, 72px); border-bottom: 1px solid #263d52; }
+    body { min-height: 100vh; margin: 0; color: var(--text); background: var(--page); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 16px clamp(18px, 5vw, 72px); border-bottom: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
     h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
-    header p { margin: 6px 0 0; color: #a9bfd3; }
+    header p { margin: 6px 0 0; color: var(--muted); }
     nav { display: flex; flex-wrap: wrap; gap: 9px; }
-    a, button, input, textarea { font: inherit; }
-    .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid #3b668a; border-radius: 8px; color: white; background: #15334d; text-decoration: none; cursor: pointer; }
-    .button:hover { background: #1d4b70; }
-    .button.primary { border-color: #45bafa; background: #1673a8; }
+    a, button, input, textarea, select { font: inherit; }
+    .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid var(--border); border-radius: 20px; color: var(--text); background: var(--surface); text-decoration: none; cursor: pointer; }
+    .button:hover { background: var(--surface-alt); }
+    .button.primary { border-color: var(--accent); color: #fff; background: #1a73e8; }
+    :root[data-theme="dark"] .button.primary { color: #17191c; background: var(--accent); }
+    .theme-select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface); }
     button:disabled { cursor: wait; opacity: .65; }
     main { width: min(1050px, 92vw); margin: 36px auto; }
-    .panel { margin-bottom: 28px; padding: clamp(18px, 4vw, 28px); border: 1px solid #29445e; border-radius: 14px; background: linear-gradient(145deg, #10243a, #0b1725); box-shadow: 0 14px 34px #0005; }
+    .panel { margin-bottom: 28px; padding: clamp(18px, 4vw, 28px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
     .panel h2 { margin: 0 0 8px; }
-    .muted, #status { color: #a9bfd3; }
+    .muted, #status { color: var(--muted); }
     #status { min-height: 1.5em; }
     form { display: grid; gap: 14px; max-width: 720px; margin-top: 20px; }
     label { display: grid; gap: 6px; font-weight: 600; }
-    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid #38516a; border-radius: 8px; color: #e6f3ff; background: #07111d; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-alt); }
     textarea { min-height: 110px; resize: vertical; }
     .form-actions, .share-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
     .share-row input { flex: 1 1 320px; }
     .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
-    .game-card { display: flex; min-height: 175px; flex-direction: column; padding: 17px; border: 1px solid #29445e; border-radius: 11px; background: #0b1725; }
+    .game-card { display: flex; min-height: 175px; flex-direction: column; padding: 17px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
     .game-card h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
-    .game-card p { margin: 0 0 14px; color: #a9bfd3; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .game-card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .game-card .button { margin-top: auto; }
     .notice { margin-top: 18px; color: #f5d994; font-size: 13px; line-height: 1.55; }
+    :root:not([data-theme="dark"]) .notice { color: #8a5700; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
     [hidden] { display: none !important; }
     @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
   </style>
@@ -48,6 +76,12 @@
     <nav aria-label="Publishing navigation">
       <a class="button" href="Home.html">Home</a>
       <a class="button" href="Workspace.html">Workspace</a>
+      <label class="sr-only" for="theme-select">Theme</label>
+      <select class="theme-select" id="theme-select" data-theme-select>
+        <option value="system">System</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
     </nav>
   </header>
   <main>
@@ -66,7 +100,7 @@
         </label>
         <label>
           Creator name
-          <input id="creator-name" maxlength="40" required>
+          <input id="creator-name" maxlength="40" readonly>
         </label>
         <div class="form-actions">
           <button class="button primary" id="publish-button" type="submit">Publish game</button>
@@ -97,6 +131,8 @@
       <div id="public-games" class="games" aria-live="polite"></div>
     </section>
   </main>
+  <script src="../assets/Scripts/theme.js"></script>
+  <script src="../assets/Scripts/User.js"></script>
   <script>
     (() => {
       const API_BASE = "https://mycode.mycode-web.workers.dev";
@@ -109,7 +145,7 @@
       let publishedGame = null;
 
       async function request(url, options) {
-        const response = await fetch(url, { cache: "no-store", ...options });
+        const response = await fetch(url, { cache: "no-store", credentials: "include", ...options });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
         return data;
@@ -154,7 +190,7 @@
         }
       }
 
-      async function showLocalProject() {
+      async function showLocalProject(user) {
         document.getElementById("publish-section").hidden = false;
         try {
           localProject = readProjects().find((project) => project.id === projectId);
@@ -163,7 +199,7 @@
           }
           document.getElementById("project-title").textContent = `Publishing: ${localProject.name || "Untitled project"}`;
           document.getElementById("game-name").value = localProject.name || "";
-          document.getElementById("creator-name").value = (localStorage.getItem("current_user") || "MyCode Creator").slice(0, 40);
+          document.getElementById("creator-name").value = user.username;
         } catch (error) {
           status.textContent = error.message;
           document.getElementById("publish-form").hidden = true;
@@ -251,7 +287,15 @@
       });
 
       (async () => {
-        if (projectId) await showLocalProject();
+        if (projectId) {
+          try {
+            const user = await window.User.CheckUser();
+            if (!user) return;
+            await showLocalProject(user);
+          } catch (error) {
+            status.textContent = `Could not verify sign-in: ${error.message}`;
+          }
+        }
         if (gameId) {
           try {
             await showPublishedGame();
