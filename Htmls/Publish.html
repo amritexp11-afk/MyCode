@@ -135,7 +135,9 @@
   <script src="../assets/Scripts/User.js"></script>
   <script>
     (() => {
-      const API_BASE = "https://mycode.mycode-web.workers.dev";
+      const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
+      const isLocalHost = ["localhost", "127.0.0.1"].includes(location.hostname);
+      const API_BASE = location.protocol === "file:" || isLocalHost ? WORKER_ORIGIN : location.origin;
       const PROJECTS_KEY = "myscript2_3d_projects";
       const PUBLISHED_KEY = "myscript2_published_projects";
       const status = document.getElementById("status");
@@ -146,8 +148,18 @@
 
       async function request(url, options) {
         const response = await fetch(url, { cache: "no-store", credentials: "include", ...options });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
+        let data;
+        try {
+          data = await response.json();
+        } catch (error) {
+          if (response.ok) throw new Error(`The server returned invalid JSON: ${error.message}`);
+          data = {};
+        }
+        if (!response.ok) {
+          const error = new Error(data.error || `Request failed (${response.status}).`);
+          error.status = response.status;
+          throw error;
+        }
         return data;
       }
 
@@ -247,6 +259,10 @@
           }
           await renderCatalog();
         } catch (error) {
+          if (error.status === 401) {
+            await window.User.CheckUser();
+            return;
+          }
           status.textContent = `Could not publish game: ${error.message}`;
         } finally {
           button.disabled = false;
