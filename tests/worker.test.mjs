@@ -109,6 +109,11 @@ test("chat scopes separate game servers and paginate bounded history", async () 
 
 test("whispers are visible only to the sender and an online recipient in scope", async () => {
   const api = createApi();
+  const playerKeys = new Map([
+    ["player_sender", "a".repeat(64)],
+    ["player_target", "b".repeat(64)],
+    ["player_other", "c".repeat(64)],
+  ]);
   for (const [id, name, game, server] of [
     ["player_sender", "Sender", "3d-world", "alpha"],
     ["player_target", "Target", "3d-world", "alpha"],
@@ -116,15 +121,20 @@ test("whispers are visible only to the sender and an online recipient in scope",
   ]) {
     const response = await api.fetch(new Request("https://example.test/api/players", {
       method: "POST",
-      body: JSON.stringify({ id, name, game, server }),
+      body: JSON.stringify({ id, name, game, server, playerKey: playerKeys.get(id) }),
     }));
     assert.equal(response.status, 200);
   }
+
+  const publicPlayers = await api.fetch(new Request("https://example.test/api/players?game=3d-world"));
+  const publicPlayer = (await publicPlayers.json()).players[0];
+  assert.equal("playerKeyHash" in publicPlayer, false);
 
   const posted = await api.fetch(new Request("https://example.test/api/chat", {
     method: "POST",
     body: JSON.stringify({
       id: "player_sender",
+      playerKey: playerKeys.get("player_sender"),
       name: "Sender",
       game: "3d-world",
       server: "alpha",
@@ -138,6 +148,7 @@ test("whispers are visible only to the sender and an online recipient in scope",
   const getFor = async (playerId) => {
     const response = await api.fetch(new Request(
       `https://example.test/api/chat?game=3d-world&scope=server&server=alpha&playerId=${playerId}`,
+      { headers: { "X-Player-Key": playerKeys.get(playerId) } },
     ));
     return (await response.json()).messages;
   };
@@ -149,10 +160,29 @@ test("whispers are visible only to the sender and an online recipient in scope",
   ));
   assert.equal((await withoutPlayerId.json()).messages.length, 0);
 
+  const wrongPlayerKey = await api.fetch(new Request(
+    "https://example.test/api/chat?game=3d-world&scope=server&server=alpha&playerId=player_target",
+    { headers: { "X-Player-Key": playerKeys.get("player_other") } },
+  ));
+  assert.equal((await wrongPlayerKey.json()).messages.length, 0);
+
+  const hijack = await api.fetch(new Request("https://example.test/api/players", {
+    method: "POST",
+    body: JSON.stringify({
+      id: "player_target",
+      playerKey: playerKeys.get("player_other"),
+      name: "Impersonator",
+      game: "3d-world",
+      server: "alpha",
+    }),
+  }));
+  assert.equal(hijack.status, 403);
+
   const unavailable = await api.fetch(new Request("https://example.test/api/chat", {
     method: "POST",
     body: JSON.stringify({
       id: "player_sender",
+      playerKey: playerKeys.get("player_sender"),
       name: "Sender",
       game: "3d-world",
       server: "beta",
