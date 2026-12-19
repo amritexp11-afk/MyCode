@@ -1298,6 +1298,7 @@
     #myscript2-chat .chat-scope-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
     #myscript2-chat .chat-scope-tab { padding: 5px 4px; font-size: 11px; }
     #myscript2-chat .chat-scope-tab[aria-selected="true"] { border-color: #38bdf8; box-shadow: inset 0 0 0 1px #38bdf8; }
+    #myscript2-chat .chat-scope-hint { color: var(--panel-muted); font-size: 10px; }
     #myscript2-chat .chat-history-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
     #myscript2-chat .chat-history-tools label { display: flex; align-items: center; gap: 4px; color: var(--panel-muted); font-size: 11px; }
     #myscript2-chat .chat-history-tools input { width: 54px; padding: 5px; }
@@ -1655,6 +1656,7 @@
         <button class="chat-scope-tab" type="button" role="tab" data-scope="game" aria-selected="true">Game Global</button>
         <button class="chat-scope-tab" type="button" role="tab" data-scope="platform" aria-selected="false">Platform</button>
       </nav>
+      <div class="chat-scope-hint">Server room: ${gameServer}</div>
       <div class="chat-history-tools">
         <label>Load <input class="chat-history-limit" type="number" min="1" max="500" value="50" aria-label="Number of messages to load"> messages</label>
         <button class="chat-history-load" type="button">Load</button>
@@ -1672,7 +1674,7 @@
             <option value="game">Game Global</option>
             <option value="platform">Platform</option>
           </select></label>
-          <p class="chat-whisper-status" role="status">Whispers are visible only to you and the selected player.</p>
+          <p class="chat-whisper-status" role="status">Whispers are returned only in the sender's and recipient's feeds.</p>
         </div>
       </details>
       <div class="chat-safe-picker">
@@ -1708,6 +1710,7 @@
   const whisperPlayer = root.querySelector(".chat-whisper-player");
   const whisperScope = root.querySelector(".chat-whisper-scope");
   const whisperStatus = root.querySelector(".chat-whisper-status");
+  whisperScope.value = activeScope;
 
   function displayGameName(gameId) {
     return gameNames[gameId] || gameId.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
@@ -1781,15 +1784,16 @@
       if (!match) {
         phraseHelp.textContent = "Use /Whisper [online player] [Platform, Game, or Game Server] M: [safe phrase].";
       } else {
-        const target = activePlayers.find((player) => player.id !== playerId && player.name.toLocaleLowerCase() === match[1].trim().toLocaleLowerCase());
         const phrase = safeChatPhrases.find((item) => item.toLocaleLowerCase() === match[3].trim().toLocaleLowerCase());
         const scopeText = match[2].toLocaleLowerCase().replace(/\s+/g, " ");
         const scope = scopeText === "game server" ? "server" : scopeText === "platform" ? "platform" : "game";
-        const targetIsAvailable = target && (
-          scope === "platform"
-          || (target.game === game && (scope !== "server" || (target.server ?? "main") === gameServer))
-        );
-        if (targetIsAvailable && phrase) {
+        const target = activePlayers.find((player) => {
+          const nameMatches = player.name.toLocaleLowerCase() === match[1].trim().toLocaleLowerCase();
+          const inDestination = scope === "platform"
+            || (player.game === game && (scope !== "server" || (player.server ?? "main") === gameServer));
+          return player.id !== playerId && nameMatches && inDestination;
+        });
+        if (target && phrase) {
           selectedPhrase = phrase;
           input.value = phrase;
           whisperCommand = { scope, recipientId: target.id, recipientName: target.name };
