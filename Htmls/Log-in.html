@@ -251,7 +251,6 @@
     title="Version Display"
   ></iframe>
 
-  <script src="assets/Scripts/User.js"></script>
   <script>
     window.addEventListener('message', (event) => {
       if (event.data && event.data.type === 'resizeVersionEmbed') {
@@ -440,6 +439,7 @@ scene.add(stars);
     animate();
 </script>
 
+<script src="assets/Scripts/User.js"></script>
 <script>
     const THEME_STORAGE_KEY = "mycode_theme";
     const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
