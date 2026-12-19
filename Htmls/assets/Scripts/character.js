@@ -1480,9 +1480,10 @@
     const response = await fetch(presenceApiUrl, { cache: "no-store" });
     if (!response.ok) throw new Error(`Presence server returned ${response.status}.`);
     const data = await response.json();
-    activePlayers = Array.isArray(data.players) ? data.players : [];
+    const players = Array.isArray(data.players) ? data.players : [];
+    window.MyScript2Chat?.updatePlayers(players);
+    activePlayers = players;
     window.MyScript2Presence.setPlayers(activePlayers);
-    window.MyScript2Chat?.updatePlayers(activePlayers);
     presenceList.replaceChildren();
     activePlayers.forEach((player) => {
       const item = document.createElement("li");
@@ -1958,7 +1959,7 @@
     }
   }
 
-  function setScope(scope) {
+  function setScope(scope, load = true) {
     if (!["server", "game", "platform"].includes(scope) || scope === activeScope) return;
     activeScope = scope;
     scopeGeneration += 1;
@@ -1971,7 +1972,7 @@
     if (whisperScope.value !== scope) whisperScope.value = scope;
     renderWhisperPlayers();
     historyStatus.textContent = "Loading messages…";
-    pollMessages();
+    if (load) pollMessages();
   }
 
   async function sendMessage(text, kind = "chat", route = {}) {
@@ -2097,7 +2098,7 @@
         recipientName: recipient.name,
       };
     }
-    setScope(route.scope);
+    setScope(route.scope, false);
     sendButton.disabled = true;
     input.value = "";
     selectedPhrase = "";
@@ -2105,6 +2106,7 @@
     phraseHelp.textContent = "Choose a phrase to send.";
     renderSafePhrases();
     await sendMessage(text, "chat", route);
+    if (!historyLoaded) pollMessages();
     search.focus();
   });
   window.addEventListener("keydown", (event) => {
