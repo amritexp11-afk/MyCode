@@ -335,6 +335,9 @@ export class PresenceChat {
     if (typeof password !== "string" || Array.from(password).length < 8 || Array.from(password).length > 128) {
       return authJsonResponse(400, { error: "Password must be 8-128 characters." }, request);
     }
+    if (await this.authRateLimited(request, "register", 5, 60 * 60 * 1000)) {
+      return authJsonResponse(429, { error: "Too many registration attempts. Try again later." }, request);
+    }
 
     const salt = randomToken().slice(0, 32);
     const passwordHash = await derivePasswordHash(password, salt);
@@ -367,6 +370,9 @@ export class PresenceChat {
     const password = payload.password;
     if (!/^[A-Za-z0-9._-]{3,32}$/.test(username) || typeof password !== "string" || password.length > 128) {
       return authJsonResponse(401, { error: "Invalid username or password." }, request);
+    }
+    if (await this.authRateLimited(request, "login", 10, 60 * 1000)) {
+      return authJsonResponse(429, { error: "Too many sign-in attempts. Try again shortly." }, request);
     }
     const userId = await this.ctx.storage.get(`username:${username.toLowerCase()}`);
     const user = userId ? await this.ctx.storage.get(`user:${userId}`) : null;
@@ -403,6 +409,22 @@ export class PresenceChat {
       expiresAt: Date.now() + AUTH_SESSION_TTL_MS,
     });
     return token;
+  }
+
+  async authRateLimited(request, action, limit, windowMs) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const key = `auth-rate:${action}:${await sha256Hex(ip)}`;
+    return this.ctx.storage.transaction(async (storage) => {
+      const now = Date.now();
+      let counter = await storage.get(key);
+      if (!counter || now - counter.windowStartedAt >= windowMs) {
+        counter = { count: 0, windowStartedAt: now };
+      }
+      if (counter.count >= limit) return true;
+      counter.count += 1;
+      await storage.put(key, counter);
+      return false;
+    });
   }
 
   async getAuthenticatedUser(request) {

@@ -281,15 +281,16 @@
 
     <h2>Login</h2>
     <div id="error-display"></div>
-    <input type="text" id="user" placeholder="Username">
-    <input type="password" id="pass" placeholder="Password">
+    <input type="text" id="user" placeholder="Username" autocomplete="username" minlength="3" maxlength="32">
+    <input type="password" id="pass" placeholder="Password" autocomplete="current-password" maxlength="128">
     <button onclick="login()">Sign In</button>
 
     <hr>
 
     <h3>Register</h3>
-    <input type="text" id="RegisterUser" placeholder="New Username">
-    <input type="password" id="RegisterPass" placeholder="New Password">
+    <p>Passwords are never returned in user profiles; the server stores a salted password hash.</p>
+    <input type="text" id="RegisterUser" placeholder="New Username" autocomplete="username" minlength="3" maxlength="32">
+    <input type="password" id="RegisterPass" placeholder="New Password" autocomplete="new-password" minlength="8" maxlength="128">
     <button class="reg-btn" onclick="register()">Create Account</button>
 </div>
 
