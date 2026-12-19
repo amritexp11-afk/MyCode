@@ -1297,6 +1297,7 @@
     #myscript2-chat .chat-messages {
       display: flex;
       flex: 1;
+      min-height: 56px;
       flex-direction: column;
       gap: 5px;
       overflow: auto;
@@ -1307,6 +1308,43 @@
     }
     #myscript2-chat .chat-message { color: var(--log-text); }
     #myscript2-chat .chat-message.chat-death { color: var(--death-text); font-weight: 700; }
+    #myscript2-chat .chat-safe-picker { display: flex; flex-direction: column; gap: 4px; }
+    #myscript2-chat .chat-search-label { color: var(--panel-muted); font-size: 11px; }
+    #myscript2-chat .chat-search {
+      width: 100%;
+      min-width: 0;
+      padding: 7px 8px;
+      border: 1px solid var(--panel-border);
+      border-radius: 6px;
+      color: var(--panel-text);
+      background: var(--input-bg);
+      font: inherit;
+    }
+    #myscript2-chat .chat-phrase-list {
+      display: grid;
+      gap: 3px;
+      max-height: 82px;
+      overflow: auto;
+      padding-right: 2px;
+    }
+    #myscript2-chat .chat-phrase {
+      width: 100%;
+      min-height: 28px;
+      padding: 4px 7px;
+      overflow-wrap: anywhere;
+      text-align: left;
+      font-size: 12px;
+    }
+    #myscript2-chat .chat-phrase[aria-pressed="true"] {
+      border-color: #38bdf8;
+      box-shadow: inset 0 0 0 1px #38bdf8;
+    }
+    #myscript2-chat .chat-no-phrases,
+    #myscript2-chat .chat-phrase-help {
+      margin: 0;
+      color: var(--panel-muted);
+      font-size: 11px;
+    }
     #myscript2-chat .chat-form { display: flex; gap: 6px; }
     #myscript2-chat .chat-input {
       flex: 1;
@@ -1317,6 +1355,10 @@
       color: var(--panel-text);
       background: var(--input-bg);
       font: inherit;
+    }
+    #myscript2-chat .chat-form button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
     }
     .is-pressed {
       transform: scale(0.97);
@@ -1516,6 +1558,51 @@
     || storage.getItem("current_user")
     || "Player";
   const chatApiUrl = `${apiBase}/api/chat`;
+  const safeChatPhrases = [
+    "Hello!",
+    "Hi there!",
+    "Good morning!",
+    "Good afternoon!",
+    "Good evening!",
+    "How are you?",
+    "I'm doing well!",
+    "Nice to meet you!",
+    "Welcome!",
+    "Good to see you!",
+    "Want to play?",
+    "Let's play!",
+    "Are you ready?",
+    "Let's go!",
+    "Follow me!",
+    "Wait for me!",
+    "Over here!",
+    "Come this way!",
+    "Can you help me?",
+    "I can help!",
+    "Thank you!",
+    "You're welcome!",
+    "Please.",
+    "Sorry about that.",
+    "No problem!",
+    "Yes.",
+    "No.",
+    "Maybe later.",
+    "Okay!",
+    "Good game!",
+    "That was fun!",
+    "Nice work!",
+    "Great job!",
+    "Good luck!",
+    "Have fun!",
+    "We can do it!",
+    "Let's try again!",
+    "Your turn!",
+    "Watch out!",
+    "I found it!",
+    "I need a break.",
+    "See you later!",
+    "Bye!"
+  ];
   const seenMessages = new Set();
   let lastSequence = 0;
   let initialPollComplete = false;
@@ -1528,9 +1615,15 @@
     <section class="chat-panel" aria-label="Game chat" hidden>
       <header><strong>Chat</strong><span class="chat-status" role="status">Connecting…</span></header>
       <div class="chat-messages" role="log" aria-live="polite"></div>
+      <div class="chat-safe-picker">
+        <label class="chat-search-label" for="myscript2-chat-search">Find a safe message</label>
+        <input class="chat-search" id="myscript2-chat-search" type="search" autocomplete="off" aria-label="Search safe messages" placeholder="Search messages">
+        <div class="chat-phrase-list" role="listbox" aria-label="Safe chat messages"></div>
+        <p class="chat-phrase-help" aria-live="polite">Choose a phrase to send.</p>
+      </div>
       <form class="chat-form">
-        <input class="chat-input" maxlength="240" autocomplete="off" aria-label="Chat message" placeholder="Press Enter to chat">
-        <button type="submit">Send</button>
+        <input class="chat-input" maxlength="240" autocomplete="off" aria-label="Selected chat message" placeholder="Choose a message above" readonly>
+        <button class="chat-send" type="submit" disabled>Send</button>
       </form>
     </section>`;
   document.body.appendChild(root);
@@ -1541,14 +1634,52 @@
   const messages = root.querySelector(".chat-messages");
   const form = root.querySelector(".chat-form");
   const input = root.querySelector(".chat-input");
+  const search = root.querySelector(".chat-search");
+  const phraseList = root.querySelector(".chat-phrase-list");
+  const phraseHelp = root.querySelector(".chat-phrase-help");
+  const sendButton = root.querySelector(".chat-send");
+  let selectedPhrase = "";
 
-  function setOpen(open, focusInput = false) {
+  function renderSafePhrases() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const matches = safeChatPhrases.filter((phrase) => phrase.toLocaleLowerCase().includes(query));
+    phraseList.replaceChildren();
+
+    if (!matches.length) {
+      const empty = document.createElement("p");
+      empty.className = "chat-no-phrases";
+      empty.textContent = "No safe messages found. Try another search.";
+      phraseList.appendChild(empty);
+      return;
+    }
+
+    for (const phrase of matches) {
+      const option = document.createElement("button");
+      option.className = "chat-phrase";
+      option.type = "button";
+      option.setAttribute("role", "option");
+      option.setAttribute("aria-pressed", String(phrase === selectedPhrase));
+      option.textContent = phrase;
+      option.addEventListener("click", () => {
+        selectedPhrase = phrase;
+        input.value = phrase;
+        sendButton.disabled = false;
+        phraseHelp.textContent = `Selected: ${phrase}`;
+        phraseList.querySelectorAll(".chat-phrase").forEach((item) => {
+          item.setAttribute("aria-pressed", String(item === option));
+        });
+      });
+      phraseList.appendChild(option);
+    }
+  }
+
+  function setOpen(open, focusSearch = false) {
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     if (open) {
       toggle.removeAttribute("aria-label");
       messages.scrollTop = messages.scrollHeight;
-      if (focusInput) input.focus();
+      if (focusSearch) search.focus();
     }
   }
 
@@ -1639,12 +1770,31 @@
   }
 
   toggle.addEventListener("click", () => setOpen(panel.hidden, true));
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const text = input.value;
+  search.addEventListener("input", () => {
+    selectedPhrase = "";
     input.value = "";
-    sendMessage(text);
-    input.focus();
+    sendButton.disabled = true;
+    phraseHelp.textContent = "Choose a phrase to send.";
+    renderSafePhrases();
+  });
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      phraseList.querySelector(".chat-phrase")?.click();
+    }
+  });
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const text = selectedPhrase;
+    if (!text) return;
+
+    sendButton.disabled = true;
+    input.value = "";
+    selectedPhrase = "";
+    phraseHelp.textContent = "Choose a phrase to send.";
+    renderSafePhrases();
+    await sendMessage(text);
+    search.focus();
   });
   window.addEventListener("keydown", (event) => {
     if (event.key.toLowerCase() !== "t" || event.ctrlKey || event.altKey || event.metaKey) return;
@@ -1664,6 +1814,7 @@
     }
   };
 
+  renderSafePhrases();
   enhanceAllInteractiveElements(widget);
   enhanceAllInteractiveElements(root);
   applyThemeState();
