@@ -1339,7 +1339,6 @@
       border-color: #38bdf8;
       box-shadow: inset 0 0 0 1px #38bdf8;
     }
-    #myscript2-chat .chat-no-phrases,
     #myscript2-chat .chat-phrase-help {
       margin: 0;
       color: var(--panel-muted);
@@ -1618,7 +1617,7 @@
       <div class="chat-safe-picker">
         <label class="chat-search-label" for="myscript2-chat-search">Find a safe message</label>
         <input class="chat-search" id="myscript2-chat-search" type="search" autocomplete="off" aria-label="Search safe messages" placeholder="Search messages">
-        <div class="chat-phrase-list" role="listbox" aria-label="Safe chat messages"></div>
+        <div class="chat-phrase-list" role="group" aria-label="Safe chat message options"></div>
         <p class="chat-phrase-help" aria-live="polite">Choose a phrase to send.</p>
       </div>
       <form class="chat-form">
@@ -1646,10 +1645,7 @@
     phraseList.replaceChildren();
 
     if (!matches.length) {
-      const empty = document.createElement("p");
-      empty.className = "chat-no-phrases";
-      empty.textContent = "No safe messages found. Try another search.";
-      phraseList.appendChild(empty);
+      phraseHelp.textContent = "No safe messages found. Try another search.";
       return;
     }
 
@@ -1657,7 +1653,6 @@
       const option = document.createElement("button");
       option.className = "chat-phrase";
       option.type = "button";
-      option.setAttribute("role", "option");
       option.setAttribute("aria-pressed", String(phrase === selectedPhrase));
       option.textContent = phrase;
       option.addEventListener("click", () => {
