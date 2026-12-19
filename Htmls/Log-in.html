@@ -468,7 +468,7 @@ scene.add(stars);
     function getSelectedThemeParam() {
         const select = document.getElementById("theme-select");
         const mode = select ? select.value : (localStorage.getItem(THEME_STORAGE_KEY) || "system");
-        return encodeURIComponent(mode);
+        return mode;
     }
 
     systemDarkQuery.addEventListener("change", () => {

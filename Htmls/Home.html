@@ -493,6 +493,7 @@
 
 <script src="../assets/Scripts/mobileSupport.js"></script>
 <script src="../assets/Scripts/character.js"></script>
+<script src="../assets/Scripts/User.js"></script>
   <script>
     (function () {
       const THEME_STORAGE_KEY = "mycode_theme";
@@ -1064,6 +1065,16 @@
       if (username) {
         document.getElementById("welcome-title").textContent = `Welcome to MyCode, ${username}`;
       }
+      window.User.GetUser().then((user) => {
+        if (!user) {
+          localStorage.removeItem("current_user");
+          return;
+        }
+        localStorage.setItem("current_user", user.username);
+        document.getElementById("welcome-title").textContent = `Welcome to MyCode, ${user.username}`;
+      }).catch((error) => {
+        console.error("Could not load signed-in user:", error);
+      });
 
       const credits = Number.parseFloat(localStorage.getItem("credits") || "0");
       const tix = Number.parseFloat(localStorage.getItem("tix") || "0");
@@ -1072,12 +1083,17 @@
       document.getElementById("tix-value").textContent =
         `${Number.isFinite(tix) ? tix.toFixed(2) : "0.00"} Tix`;
 
-      document.getElementById("logout").addEventListener("click", () => {
-        localStorage.removeItem("session_token");
-        localStorage.removeItem("current_user");
-        const loginUrl = new URL("Log-in.html", window.location.href);
-        loginUrl.searchParams.set("theme", window.getMyCodeThemeMode());
-        window.location.href = loginUrl.toString();
+      document.getElementById("logout").addEventListener("click", async () => {
+        try {
+          await window.User.Logout();
+          localStorage.removeItem("session_token");
+          localStorage.removeItem("current_user");
+          const loginUrl = new URL("Log-in.html", window.location.href);
+          loginUrl.searchParams.set("theme", window.getMyCodeThemeMode());
+          window.location.href = loginUrl.toString();
+        } catch (error) {
+          document.getElementById("welcome-title").textContent = `Could not sign out: ${error.message}`;
+        }
       });
     })();
   </script>
