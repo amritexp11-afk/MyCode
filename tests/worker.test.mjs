@@ -66,6 +66,15 @@ test("chat POST assigns a sequence returned by GET", async () => {
 
 test("publishing stores a project and exposes its public catalog entry", async () => {
   const api = createApi();
+  const anonymousPublish = await api.fetch(new Request("https://example.test/api/published-games", {
+    method: "POST",
+    body: JSON.stringify({
+      name: "Anonymous",
+      project: { scene: { version: 1, items: [] } },
+    }),
+  }));
+  assert.equal(anonymousPublish.status, 401);
+
   const { response: registered, cookie } = await registerUser(api);
   assert.equal(registered.status, 201);
   const response = await api.fetch(new Request("https://example.test/api/published-games", {
@@ -117,6 +126,13 @@ test("auth returns safe user details, stores a password hash, and uses an HttpOn
     body: JSON.stringify({ username: "SecureUser", password: "wrong password" }),
   }));
   assert.equal(rejectedLogin.status, 401);
+
+  const signedIn = await api.fetch(new Request("https://example.test/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "SecureUser", password }),
+  }));
+  assert.equal(signedIn.status, 200);
+  assert.match(signedIn.headers.get("Set-Cookie"), /HttpOnly/);
 
   const logout = await api.fetch(new Request("https://example.test/api/auth/logout", {
     method: "POST",
