@@ -92,6 +92,21 @@ body.theme-convert-page #main-wrapper {
   background: var(--mc-surface) !important;
 }
 
+body.theme-shell {
+  color: var(--mc-text);
+  background: var(--mc-page) !important;
+}
+
+body.theme-shell .topbar {
+  color: #fff;
+  background: linear-gradient(90deg, #34495e, #2c3e50);
+}
+
+body.theme-shell .topbar button {
+  color: #fff;
+  border-color: #ffffff59;
+}
+
 body.settings-page {
   color: var(--mc-text);
   background: radial-gradient(ellipse at 70% -10%, #234557, var(--mc-page) 45%) !important;

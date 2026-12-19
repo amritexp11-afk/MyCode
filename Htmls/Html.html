@@ -156,9 +156,6 @@
   window.THREE = THREE;
 
   await import('../assets/Scripts/character.js');
-(function () {
-})();
-
 const playerName = new URLSearchParams(window.location.search).get('username12')?.trim().slice(0, 40) || 'Player';
 const debugConsoleOutput = document.getElementById('debugConsoleOutput');
 const debugConsolePanel = document.getElementById('debugConsolePanel');
