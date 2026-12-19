@@ -13,6 +13,10 @@ class MemoryStorage {
     this.values.set(key, structuredClone(value));
   }
 
+  async delete(key) {
+    this.values.delete(key);
+  }
+
   async transaction(callback) {
     return callback(this);
   }
@@ -20,6 +24,15 @@ class MemoryStorage {
 
 function createApi() {
   return new PresenceChat({ storage: new MemoryStorage() });
+}
+
+async function registerUser(api, username = "TestUser", password = "correct horse battery") {
+  const response = await api.fetch(new Request("https://example.test/api/auth/register", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: JSON.stringify({ username, password }),
+  }));
+  return { response, cookie: response.headers.get("Set-Cookie")?.split(";")[0] };
 }
 
 test("players supports heartbeat POST and listing GET", async () => {
@@ -53,9 +66,11 @@ test("chat POST assigns a sequence returned by GET", async () => {
 
 test("publishing stores a project and exposes its public catalog entry", async () => {
   const api = createApi();
+  const { response: registered, cookie } = await registerUser(api);
+  assert.equal(registered.status, 201);
   const response = await api.fetch(new Request("https://example.test/api/published-games", {
     method: "POST",
-    headers: { "Content-Type": "text/plain" },
+    headers: { "Content-Type": "text/plain", Cookie: cookie },
     body: JSON.stringify({
       name: "Test World",
       description: "A test game",
@@ -71,6 +86,48 @@ test("publishing stores a project and exposes its public catalog entry", async (
   assert.equal((await catalog.json()).games[0].id, published.id);
   const details = await api.fetch(new Request(`https://example.test/api/published-games/${published.id}`));
   assert.deepEqual((await details.json()).game.scene, { version: 1, items: [], scripts: [] });
+});
+
+test("auth returns safe user details, stores a password hash, and uses an HttpOnly session cookie", async () => {
+  const api = createApi();
+  const password = "correct horse battery";
+  const { response: registered, cookie } = await registerUser(api, "SecureUser", password);
+  assert.equal(registered.status, 201);
+  const registration = await registered.json();
+  assert.equal(registration.user.username, "SecureUser");
+  assert.equal(typeof registration.user.id, "string");
+  assert.equal("password" in registration.user, false);
+  assert.equal("passwordHash" in registration.user, false);
+  assert.match(registered.headers.get("Set-Cookie"), /HttpOnly/);
+  assert.match(registered.headers.get("Set-Cookie"), /Secure/);
+
+  const storedUser = [...api.ctx.storage.values.entries()]
+    .find(([key]) => key.startsWith("user:"))?.[1];
+  assert.ok(storedUser);
+  assert.notEqual(storedUser.passwordHash, password);
+  assert.equal("password" in storedUser, false);
+
+  const currentUser = await api.fetch(new Request("https://example.test/api/auth/me", {
+    headers: { Cookie: cookie },
+  }));
+  assert.equal((await currentUser.json()).user.id, registration.user.id);
+
+  const rejectedLogin = await api.fetch(new Request("https://example.test/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username: "SecureUser", password: "wrong password" }),
+  }));
+  assert.equal(rejectedLogin.status, 401);
+
+  const logout = await api.fetch(new Request("https://example.test/api/auth/logout", {
+    method: "POST",
+    headers: { Cookie: cookie },
+    body: "{}",
+  }));
+  assert.equal(logout.status, 200);
+  const afterLogout = await api.fetch(new Request("https://example.test/api/auth/me", {
+    headers: { Cookie: cookie },
+  }));
+  assert.equal(afterLogout.status, 401);
 });
 
 test("unsupported methods return 405 and Worker routes API separately from assets", async () => {
@@ -93,6 +150,10 @@ test("unsupported methods return 405 and Worker routes API separately from asset
     PRESENCE_CHAT: namespace,
     ASSETS: assets,
   })).text(), "/api/published-games");
+  assert.equal(await (await worker.fetch(new Request("https://example.test/api/auth/me"), {
+    PRESENCE_CHAT: namespace,
+    ASSETS: assets,
+  })).text(), "/api/auth/me");
   assert.equal(await (await worker.fetch(new Request("https://example.test/Home.html"), {
     PRESENCE_CHAT: namespace,
     ASSETS: assets,
