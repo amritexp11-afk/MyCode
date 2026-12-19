@@ -690,7 +690,8 @@ export class PresenceChat {
       const existing = index === -1 ? null : state.players[index];
       if (
         existing?.playerKeyHash
-        && (!playerKeyHash || !hashesMatch(playerKeyHash, existing.playerKeyHash))
+        && playerKeyHash
+        && !hashesMatch(playerKeyHash, existing.playerKeyHash)
       ) return false;
       const player = {
         id: playerId,
