@@ -47,7 +47,7 @@ test("players supports heartbeat POST and listing GET", async () => {
   const response = await api.fetch(new Request("https://example.test/api/players?game=3d-world"));
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
-    players: [{ id: "player_123", name: "Player", game: "3d-world", position: null, avatar: null }],
+    players: [{ id: "player_123", name: "Player", game: "3d-world", server: "main", position: null, avatar: null }],
   });
 });
 
@@ -62,6 +62,97 @@ test("chat POST assigns a sequence returned by GET", async () => {
 
   const polled = await api.fetch(new Request("https://example.test/api/chat?game=3d-world&after=0"));
   assert.equal((await polled.json()).messages.length, 1);
+});
+
+test("chat scopes separate game servers and paginate bounded history", async () => {
+  const api = createApi();
+  const post = async (message) => api.fetch(new Request("https://example.test/api/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      id: "player_123",
+      name: "Player",
+      game: "3d-world",
+      ...message,
+    }),
+  }));
+  await post({ scope: "server", server: "alpha", text: "Server message" });
+  await post({ scope: "game", server: "beta", text: "Game message one" });
+  await post({ scope: "game", server: "beta", text: "Game message two" });
+  await post({ scope: "platform", text: "Platform message" });
+
+  const serverResponse = await api.fetch(new Request(
+    "https://example.test/api/chat?game=3d-world&scope=server&server=alpha&latest=1&limit=1",
+  ));
+  assert.deepEqual((await serverResponse.json()).messages.map((message) => message.text), ["Server message"]);
+
+  const latestGameResponse = await api.fetch(new Request(
+    "https://example.test/api/chat?game=3d-world&scope=game&latest=1&limit=1",
+  ));
+  const latestGameMessages = (await latestGameResponse.json()).messages;
+  assert.deepEqual(latestGameMessages.map((message) => message.text), ["Game message two"]);
+
+  const olderGameResponse = await api.fetch(new Request(
+    `https://example.test/api/chat?game=3d-world&scope=game&before=${latestGameMessages[0].sequence}&limit=1`,
+  ));
+  assert.deepEqual((await olderGameResponse.json()).messages.map((message) => message.text), ["Game message one"]);
+
+  const platformResponse = await api.fetch(new Request(
+    "https://example.test/api/chat?game=snake&scope=platform&latest=1&limit=10",
+  ));
+  assert.deepEqual((await platformResponse.json()).messages.map((message) => message.text), ["Platform message"]);
+});
+
+test("whispers are visible only to the sender and an online recipient in scope", async () => {
+  const api = createApi();
+  for (const [id, name, game, server] of [
+    ["player_sender", "Sender", "3d-world", "alpha"],
+    ["player_target", "Target", "3d-world", "alpha"],
+    ["player_other", "Other", "3d-world", "alpha"],
+  ]) {
+    const response = await api.fetch(new Request("https://example.test/api/players", {
+      method: "POST",
+      body: JSON.stringify({ id, name, game, server }),
+    }));
+    assert.equal(response.status, 200);
+  }
+
+  const posted = await api.fetch(new Request("https://example.test/api/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      id: "player_sender",
+      name: "Sender",
+      game: "3d-world",
+      server: "alpha",
+      scope: "server",
+      recipientId: "player_target",
+      text: "Meet me here!",
+    }),
+  }));
+  assert.equal(posted.status, 200);
+
+  const getFor = async (playerId) => {
+    const response = await api.fetch(new Request(
+      `https://example.test/api/chat?game=3d-world&scope=server&server=alpha&playerId=${playerId}`,
+    ));
+    return (await response.json()).messages;
+  };
+  assert.equal((await getFor("player_sender")).length, 1);
+  assert.equal((await getFor("player_target")).length, 1);
+  assert.equal((await getFor("player_other")).length, 0);
+
+  const unavailable = await api.fetch(new Request("https://example.test/api/chat", {
+    method: "POST",
+    body: JSON.stringify({
+      id: "player_sender",
+      name: "Sender",
+      game: "3d-world",
+      server: "beta",
+      scope: "server",
+      recipientId: "player_target",
+      text: "Wrong server",
+    }),
+  }));
+  assert.equal(unavailable.status, 404);
 });
 
 test("publishing stores a project and exposes its public catalog entry", async () => {
