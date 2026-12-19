@@ -100,6 +100,11 @@ test("chat scopes separate game servers and paginate bounded history", async () 
     "https://example.test/api/chat?game=snake&scope=platform&latest=1&limit=10",
   ));
   assert.deepEqual((await platformResponse.json()).messages.map((message) => message.text), ["Platform message"]);
+
+  const excessiveHistory = await api.fetch(new Request(
+    "https://example.test/api/chat?game=3d-world&scope=game&limit=501",
+  ));
+  assert.equal(excessiveHistory.status, 400);
 });
 
 test("whispers are visible only to the sender and an online recipient in scope", async () => {
@@ -139,6 +144,10 @@ test("whispers are visible only to the sender and an online recipient in scope",
   assert.equal((await getFor("player_sender")).length, 1);
   assert.equal((await getFor("player_target")).length, 1);
   assert.equal((await getFor("player_other")).length, 0);
+  const withoutPlayerId = await api.fetch(new Request(
+    "https://example.test/api/chat?game=3d-world&scope=server&server=alpha",
+  ));
+  assert.equal((await withoutPlayerId.json()).messages.length, 0);
 
   const unavailable = await api.fetch(new Request("https://example.test/api/chat", {
     method: "POST",
