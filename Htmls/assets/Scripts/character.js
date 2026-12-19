@@ -1578,6 +1578,14 @@
     || storage.getItem("current_user")
     || "Player";
   const chatApiUrl = `${apiBase}/api/chat`;
+  const gameNames = {
+    "3d-world": "3D Game",
+    "3d-maker": "3D Studio",
+    snake: "Snake",
+    pong: "Pong",
+    lobby: "Home",
+  };
+  const scopeNames = { server: "Game Server", game: "Game Global", platform: "Platform" };
   const safeChatPhrases = [
     "Hello!",
     "Hi there!",
@@ -1625,8 +1633,15 @@
   ];
   const seenMessages = new Set();
   let lastSequence = 0;
-  let initialPollComplete = false;
+  let firstSequence = null;
+  let historyLoaded = false;
+  let historyLimit = 50;
+  let activeScope = "game";
+  let scopeGeneration = 0;
   let pollInFlight = false;
+  let selectedPhrase = "";
+  let whisperCommand = null;
+  let channel = null;
 
   const root = document.createElement("aside");
   root.id = "myscript2-chat";
@@ -1634,10 +1649,34 @@
     <button class="chat-toggle" type="button" aria-expanded="false">Chat (T)</button>
     <section class="chat-panel" aria-label="Game chat" hidden>
       <header><strong>Chat</strong><span class="chat-status" role="status">Connecting…</span></header>
+      <nav class="chat-scope-tabs" role="tablist" aria-label="Chat scope">
+        <button class="chat-scope-tab" type="button" role="tab" data-scope="server" aria-selected="false">Server</button>
+        <button class="chat-scope-tab" type="button" role="tab" data-scope="game" aria-selected="true">Game Global</button>
+        <button class="chat-scope-tab" type="button" role="tab" data-scope="platform" aria-selected="false">Platform</button>
+      </nav>
+      <div class="chat-history-tools">
+        <label>Load <input class="chat-history-limit" type="number" min="1" max="500" value="50" aria-label="Number of messages to load"> messages</label>
+        <button class="chat-history-load" type="button">Load</button>
+        <button class="chat-history-all" type="button">Load all</button>
+        <button class="chat-history-older" type="button">Older</button>
+        <span class="chat-history-status" role="status">Up to 500 recent messages are available.</span>
+      </div>
       <div class="chat-messages" role="log" aria-live="polite"></div>
+      <details class="chat-whisper">
+        <summary>Whisper (/Whisper [Player] [Platform, Game, or Game Server] M: [Message])</summary>
+        <div class="chat-whisper-fields">
+          <label>Player<select class="chat-whisper-player" aria-label="Whisper recipient"><option value="">Choose an online player</option></select></label>
+          <label>Where<select class="chat-whisper-scope" aria-label="Whisper destination">
+            <option value="server">Game Server</option>
+            <option value="game">Game Global</option>
+            <option value="platform">Platform</option>
+          </select></label>
+          <p class="chat-whisper-status" role="status">Whispers are visible only to you and the selected player.</p>
+        </div>
+      </details>
       <div class="chat-safe-picker">
-        <label class="chat-search-label" for="myscript2-chat-search">Find a safe message</label>
-        <input class="chat-search" id="myscript2-chat-search" type="search" autocomplete="off" aria-label="Search safe messages" placeholder="Search messages">
+        <label class="chat-search-label" for="myscript2-chat-search">Find a safe message or enter a whisper command</label>
+        <input class="chat-search" id="myscript2-chat-search" type="search" autocomplete="off" aria-label="Search safe messages or enter a whisper command" placeholder="Search phrases or /Whisper name Game M: Hi!">
         <div class="chat-phrase-list" role="group" aria-label="Safe chat message options"></div>
         <p class="chat-phrase-help" aria-live="polite">Choose a phrase to send.</p>
       </div>
@@ -1658,7 +1697,46 @@
   const phraseList = root.querySelector(".chat-phrase-list");
   const phraseHelp = root.querySelector(".chat-phrase-help");
   const sendButton = root.querySelector(".chat-send");
-  let selectedPhrase = "";
+  const scopeTabs = [...root.querySelectorAll(".chat-scope-tab")];
+  const historyLimitInput = root.querySelector(".chat-history-limit");
+  const historyStatus = root.querySelector(".chat-history-status");
+  const historyLoadButton = root.querySelector(".chat-history-load");
+  const historyAllButton = root.querySelector(".chat-history-all");
+  const historyOlderButton = root.querySelector(".chat-history-older");
+  const whisperDetails = root.querySelector(".chat-whisper");
+  const whisperPlayer = root.querySelector(".chat-whisper-player");
+  const whisperScope = root.querySelector(".chat-whisper-scope");
+  const whisperStatus = root.querySelector(".chat-whisper-status");
+
+  function displayGameName(gameId) {
+    return gameNames[gameId] || gameId.replace(/-/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function renderWhisperPlayers(players = activePlayers) {
+    const previousId = whisperPlayer.value;
+    const selectedScope = whisperScope.value;
+    const availablePlayers = players.filter((player) => (
+      player.id !== playerId
+      && (
+        selectedScope === "platform"
+        || (player.game === game && (selectedScope !== "server" || (player.server ?? "main") === gameServer))
+      )
+    ));
+    whisperPlayer.replaceChildren(new Option("Choose an online player", ""));
+    availablePlayers.forEach((player) => {
+      const option = new Option(`${player.name} · ${displayGameName(player.game)}`, player.id);
+      whisperPlayer.appendChild(option);
+    });
+    if (availablePlayers.some((player) => player.id === previousId)) whisperPlayer.value = previousId;
+    whisperStatus.textContent = availablePlayers.length
+      ? `${availablePlayers.length} player${availablePlayers.length === 1 ? "" : "s"} online in this destination.`
+      : "No other players are online in this destination.";
+  }
+
+  function updateSendButton() {
+    const hasWhisperTarget = whisperCommand !== null || !whisperDetails.open || Boolean(whisperPlayer.value);
+    sendButton.disabled = !selectedPhrase || !hasWhisperTarget;
+  }
 
   function renderSafePhrases() {
     const query = search.value.trim().toLocaleLowerCase();
@@ -1678,15 +1756,49 @@
       option.textContent = phrase;
       option.addEventListener("click", () => {
         selectedPhrase = phrase;
+        whisperCommand = null;
         input.value = phrase;
-        sendButton.disabled = false;
         phraseHelp.textContent = `Selected: ${phrase}`;
+        updateSendButton();
         phraseList.querySelectorAll(".chat-phrase").forEach((item) => {
           item.setAttribute("aria-pressed", String(item === option));
         });
       });
       phraseList.appendChild(option);
     }
+  }
+
+  function handleSearchInput() {
+    selectedPhrase = "";
+    whisperCommand = null;
+    input.value = "";
+    phraseHelp.textContent = "Choose a phrase to send.";
+    renderSafePhrases();
+
+    if (/^\/whisper\b/i.test(search.value.trim())) {
+      const match = search.value.trim().match(/^\/whisper\s+(.+?)\s+(platform|game|game\s+server)\s+m:\s*(.+)$/i);
+      if (!match) {
+        phraseHelp.textContent = "Use /Whisper [online player] [Platform, Game, or Game Server] M: [safe phrase].";
+      } else {
+        const target = activePlayers.find((player) => player.id !== playerId && player.name.toLocaleLowerCase() === match[1].trim().toLocaleLowerCase());
+        const phrase = safeChatPhrases.find((item) => item.toLocaleLowerCase() === match[3].trim().toLocaleLowerCase());
+        const scopeText = match[2].toLocaleLowerCase().replace(/\s+/g, " ");
+        const scope = scopeText === "game server" ? "server" : scopeText === "platform" ? "platform" : "game";
+        const targetIsAvailable = target && (
+          scope === "platform"
+          || (target.game === game && (scope !== "server" || (target.server ?? "main") === gameServer))
+        );
+        if (targetIsAvailable && phrase) {
+          selectedPhrase = phrase;
+          input.value = phrase;
+          whisperCommand = { scope, recipientId: target.id, recipientName: target.name };
+          phraseHelp.textContent = `/Whisper ${target.name} ${scopeNames[scope]} M: ${phrase}`;
+        } else {
+          phraseHelp.textContent = "Choose an online player in that destination and use one of the approved phrases.";
+        }
+      }
+    }
+    updateSendButton();
   }
 
   function setOpen(open, focusSearch = false) {
@@ -1699,20 +1811,36 @@
     }
   }
 
-  function appendMessage(message, notify = false) {
+  function appendMessage(message, notify = false, prepend = false) {
     const key = message.sequence ?? message.id;
     if (key !== undefined && seenMessages.has(key)) return;
     if (key !== undefined) seenMessages.add(key);
 
     const item = document.createElement("div");
     item.className = `chat-message${message.kind === "death" ? " chat-death" : ""}`;
-    item.textContent = message.kind === "death"
-      ? message.text
-      : `${message.name}: ${message.text}`;
-    messages.appendChild(item);
-    while (messages.childElementCount > 100) messages.firstElementChild.remove();
+    const senderName = message.playerId === playerId ? "Me" : message.name;
+    if (message.kind === "death") {
+      item.textContent = message.text;
+    } else if (message.recipientId) {
+      const direction = message.playerId === playerId
+        ? `to ${message.recipientName || "player"}`
+        : `from ${message.name}`;
+      item.textContent = `Whisper ${direction} (${scopeNames[message.scope] || "Game Global"}): ${message.text}`;
+    } else {
+      const gamePrefix = message.scope === "platform" ? `[${displayGameName(message.game)}] ` : "";
+      item.textContent = `${gamePrefix}${senderName}: ${message.text}`;
+    }
+    if (prepend) messages.prepend(item);
+    else messages.appendChild(item);
+    while (messages.childElementCount > 500) {
+      if (prepend) messages.lastElementChild.remove();
+      else messages.firstElementChild.remove();
+    }
+    if (Number.isSafeInteger(message.sequence)) {
+      firstSequence = firstSequence === null ? message.sequence : Math.min(firstSequence, message.sequence);
+    }
     if (panel.hidden) toggle.setAttribute("aria-label", "New chat message");
-    messages.scrollTop = messages.scrollHeight;
+    if (!prepend) messages.scrollTop = messages.scrollHeight;
     if (notify && message.kind === "death") setOpen(true);
   }
 
@@ -1726,77 +1854,222 @@
     }
   }
 
-  async function pollMessages() {
-    if (pollInFlight) return;
+  function createMessagesUrl({ after = null, before = null, limit = historyLimit, latest = false } = {}) {
+    const params = new URLSearchParams({
+      game,
+      scope: activeScope,
+      server: gameServer,
+      playerId,
+      limit: String(limit),
+    });
+    if (after !== null) params.set("after", String(after));
+    if (before !== null) params.set("before", String(before));
+    if (latest) params.set("latest", "1");
+    return `${chatApiUrl}?${params}`;
+  }
+
+  async function loadLatestMessages(limit = historyLimit) {
+    if (pollInFlight) return false;
     pollInFlight = true;
+    const generation = scopeGeneration;
     try {
-      const response = await request(`${chatApiUrl}?game=${encodeURIComponent(game)}&after=${lastSequence}`);
+      const response = await request(createMessagesUrl({ limit, latest: true }));
       if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
       const data = await response.json();
-      status.textContent = "Connected";
+      if (generation !== scopeGeneration) return false;
+      messages.replaceChildren();
+      seenMessages.clear();
+      firstSequence = null;
+      lastSequence = 0;
       for (const message of data.messages || []) {
-        appendMessage(message, initialPollComplete);
+        appendMessage(message);
         if (Number.isSafeInteger(message.sequence)) lastSequence = Math.max(lastSequence, message.sequence);
       }
-      initialPollComplete = true;
-    } catch {
-      status.textContent = "Offline · messages stay in this tab";
+      historyLoaded = true;
+      status.textContent = "Connected";
+      historyStatus.textContent = `${data.messages?.length || 0} ${data.messages?.length === 1 ? "message" : "messages"} loaded.`;
+      return true;
+    } catch (error) {
+      if (generation === scopeGeneration) {
+        status.textContent = "Chat unavailable";
+        historyStatus.textContent = error.message;
+      }
+      return false;
     } finally {
       pollInFlight = false;
     }
   }
 
-  async function sendMessage(text, kind = "chat") {
+  async function loadOlderMessages() {
+    if (firstSequence === null) {
+      historyStatus.textContent = "There are no older messages to load.";
+      return;
+    }
+    if (pollInFlight) return;
+    const count = Number(historyLimitInput.value);
+    if (!Number.isSafeInteger(count) || count < 1 || count > 500) {
+      historyStatus.textContent = "Enter a number from 1 to 500.";
+      return;
+    }
+    pollInFlight = true;
+    const generation = scopeGeneration;
+    const previousHeight = messages.scrollHeight;
+    const previousTop = messages.scrollTop;
+    try {
+      const response = await request(createMessagesUrl({ before: firstSequence, limit: count }));
+      if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
+      const data = await response.json();
+      if (generation !== scopeGeneration) return;
+      for (const message of [...(data.messages || [])].reverse()) appendMessage(message, false, true);
+      messages.scrollTop = messages.scrollHeight - previousHeight + previousTop;
+      historyStatus.textContent = data.messages?.length
+        ? `${data.messages.length} older ${data.messages.length === 1 ? "message" : "messages"} loaded.`
+        : "There are no older messages to load.";
+    } catch (error) {
+      if (generation === scopeGeneration) historyStatus.textContent = error.message;
+    } finally {
+      pollInFlight = false;
+    }
+  }
+
+  async function pollMessages() {
+    if (pollInFlight) return;
+    if (!historyLoaded) {
+      await loadLatestMessages();
+      return;
+    }
+    pollInFlight = true;
+    const generation = scopeGeneration;
+    const scope = activeScope;
+    try {
+      const response = await request(createMessagesUrl({ after: lastSequence, limit: 100 }));
+      if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
+      const data = await response.json();
+      if (generation !== scopeGeneration || scope !== activeScope) return;
+      for (const message of data.messages || []) {
+        appendMessage(message, true);
+        if (Number.isSafeInteger(message.sequence)) lastSequence = Math.max(lastSequence, message.sequence);
+      }
+      status.textContent = "Connected";
+    } catch {
+      if (generation === scopeGeneration) status.textContent = "Chat unavailable";
+    } finally {
+      pollInFlight = false;
+    }
+  }
+
+  function setScope(scope) {
+    if (!["server", "game", "platform"].includes(scope) || scope === activeScope) return;
+    activeScope = scope;
+    scopeGeneration += 1;
+    historyLoaded = false;
+    firstSequence = null;
+    lastSequence = 0;
+    seenMessages.clear();
+    messages.replaceChildren();
+    scopeTabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.scope === scope)));
+    if (whisperScope.value !== scope) whisperScope.value = scope;
+    renderWhisperPlayers();
+    historyStatus.textContent = "Loading messages…";
+    pollMessages();
+  }
+
+  async function sendMessage(text, kind = "chat", route = {}) {
     const cleanText = String(text).trim().slice(0, 240);
     if (!cleanText) return false;
-    const payload = { id: playerId, name: chatPlayerName, game, text: cleanText, kind };
+    const payload = {
+      id: playerId,
+      name: chatPlayerName,
+      game,
+      server: gameServer,
+      scope: route.scope || "game",
+      text: cleanText,
+      kind,
+    };
+    if (route.recipientId) payload.recipientId = route.recipientId;
     try {
       const response = await request(chatApiUrl, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=UTF-8" },
         body: JSON.stringify(payload)
       });
-      if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error || `Chat server returned ${response.status}.`);
+      }
       const data = await response.json();
       appendMessage(data.message, kind === "death");
       if (Number.isSafeInteger(data.message?.sequence)) {
         lastSequence = Math.max(lastSequence, data.message.sequence);
       }
       status.textContent = "Connected";
-    } catch {
-      appendMessage({ id: `local-${Date.now()}-${Math.random()}`, name: chatPlayerName, text: cleanText, kind }, kind === "death");
-      status.textContent = "Offline · messages stay in this tab";
-      try {
-        channel?.postMessage({ name: chatPlayerName, text: cleanText, kind });
-      } catch {
-        return true;
+    } catch (error) {
+      if (route.recipientId) {
+        status.textContent = `Whisper failed: ${error.message}`;
+        return false;
       }
+      appendMessage({
+        id: `local-${Date.now()}-${Math.random()}`,
+        playerId,
+        name: chatPlayerName,
+        game,
+        server: gameServer,
+        scope: payload.scope,
+        text: cleanText,
+        kind,
+      }, kind === "death");
+      status.textContent = `Offline · ${error.message}`;
+      try {
+        channel?.postMessage({ ...payload, playerId });
+      } catch {}
     }
     return true;
   }
 
-  let channel = null;
   if ("BroadcastChannel" in window) {
     channel = new BroadcastChannel("myscript2-game-chat");
     channel.addEventListener("message", (event) => {
-      if (event.data?.name && event.data?.text) {
-        appendMessage({ ...event.data, id: `broadcast-${Date.now()}-${Math.random()}` }, true);
-      }
+      const message = event.data;
+      if (!message?.name || !message?.text || message.recipientId) return;
+      const matchesScope = message.scope === activeScope
+        && (activeScope === "platform"
+          || (message.game === game && (activeScope !== "server" || (message.server ?? "main") === gameServer)));
+      if (matchesScope) appendMessage({
+        ...message,
+        id: `broadcast-${Date.now()}-${Math.random()}`,
+      }, true);
     });
   }
 
-  toggle.addEventListener("click", () => setOpen(panel.hidden, true));
-  search.addEventListener("input", () => {
-    selectedPhrase = "";
-    input.value = "";
-    sendButton.disabled = true;
-    phraseHelp.textContent = "Choose a phrase to send.";
-    renderSafePhrases();
+  scopeTabs.forEach((tab) => tab.addEventListener("click", () => setScope(tab.dataset.scope)));
+  whisperScope.addEventListener("change", () => renderWhisperPlayers());
+  whisperPlayer.addEventListener("change", updateSendButton);
+  whisperDetails.addEventListener("toggle", updateSendButton);
+  historyLoadButton.addEventListener("click", async () => {
+    const count = Number(historyLimitInput.value);
+    if (!Number.isSafeInteger(count) || count < 1 || count > 500) {
+      historyStatus.textContent = "Enter a number from 1 to 500.";
+      return;
+    }
+    historyLimit = count;
+    historyStatus.textContent = "Loading messages…";
+    await loadLatestMessages(count);
   });
+  historyAllButton.addEventListener("click", async () => {
+    if (!window.confirm("Load up to 500 recent messages? Loading all at once may slow or freeze the game. Continue?")) return;
+    historyLimitInput.value = "500";
+    historyLimit = 500;
+    historyStatus.textContent = "Loading up to 500 messages…";
+    await loadLatestMessages(500);
+  });
+  historyOlderButton.addEventListener("click", loadOlderMessages);
+  toggle.addEventListener("click", () => setOpen(panel.hidden, true));
+  search.addEventListener("input", handleSearchInput);
   search.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      phraseList.querySelector(".chat-phrase")?.click();
+      if (whisperCommand && selectedPhrase) form.requestSubmit();
+      else phraseList.querySelector(".chat-phrase")?.click();
     }
   });
   form.addEventListener("submit", async (event) => {
@@ -1804,12 +2077,34 @@
     const text = selectedPhrase;
     if (!text) return;
 
+    let route = { scope: activeScope };
+    if (whisperCommand) {
+      route = whisperCommand;
+    } else if (whisperDetails.open) {
+      if (!whisperPlayer.value) {
+        whisperStatus.textContent = "Choose an online player first.";
+        return;
+      }
+      const recipient = activePlayers.find((player) => player.id === whisperPlayer.value);
+      if (!recipient) {
+        whisperStatus.textContent = "That player is no longer online. Choose another player.";
+        renderWhisperPlayers();
+        return;
+      }
+      route = {
+        scope: whisperScope.value,
+        recipientId: recipient.id,
+        recipientName: recipient.name,
+      };
+    }
+    setScope(route.scope);
     sendButton.disabled = true;
     input.value = "";
     selectedPhrase = "";
+    whisperCommand = null;
     phraseHelp.textContent = "Choose a phrase to send.";
     renderSafePhrases();
-    await sendMessage(text);
+    await sendMessage(text, "chat", route);
     search.focus();
   });
   window.addEventListener("keydown", (event) => {
@@ -1825,11 +2120,19 @@
     reportDeath(message) {
       return sendMessage(message, "death");
     },
+    updatePlayers(players) {
+      const nextPlayers = Array.isArray(players) ? players : [];
+      const previousSignature = activePlayers.map((player) => `${player.id}:${player.name}:${player.game}:${player.server ?? "main"}`).join("|");
+      const nextSignature = nextPlayers.map((player) => `${player.id}:${player.name}:${player.game}:${player.server ?? "main"}`).join("|");
+      activePlayers = nextPlayers;
+      if (previousSignature !== nextSignature) renderWhisperPlayers(nextPlayers);
+    },
     open() {
       setOpen(true, true);
     }
   };
 
+  renderWhisperPlayers();
   renderSafePhrases();
   enhanceAllInteractiveElements(widget);
   enhanceAllInteractiveElements(root);
