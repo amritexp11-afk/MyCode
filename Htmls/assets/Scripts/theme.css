@@ -149,6 +149,18 @@ body.settings-page .status {
   color: var(--mc-accent);
 }
 
+body.settings-page .warning {
+  color: #704a0a;
+  border-left-color: #c58a09;
+  background: #fff4d6;
+}
+
+:root[data-theme="dark"] body.settings-page .warning {
+  color: #f1ddb3;
+  border-left-color: #eabf67;
+  background: #6b4b1c24;
+}
+
 body.studio-projects-page {
   color: var(--mc-text);
   background: radial-gradient(circle at 15% 0, #dcecff, var(--mc-page) 38%) !important;
