@@ -95,6 +95,7 @@
             #myscript2-chat { right: 12px !important; bottom: calc(160px + env(safe-area-inset-bottom)) !important; }
         }
     </style>
+    <link rel="stylesheet" href="assets/Scripts/theme.css">
 </head>
 <body>
 <div id="ui">
@@ -144,52 +145,6 @@
   window.THREE = THREE;
 
   await import('../assets/Scripts/character.js');
-(function () {
-    const THEME_STORAGE_KEY = 'mycode_theme';
-    const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-
-    function getThemeMode() {
-        const params = new URLSearchParams(window.location.search);
-        const rawParam = (params.get('theme') || '').toLowerCase().trim();
-        if (['light', 'dark', 'system'].includes(rawParam)) {
-            localStorage.setItem(THEME_STORAGE_KEY, rawParam);
-            return rawParam;
-        }
-        const saved = (localStorage.getItem(THEME_STORAGE_KEY) || 'system').toLowerCase().trim();
-        return ['light', 'dark', 'system'].includes(saved) ? saved : 'system';
-    }
-
-    function resolveIsDark(mode) {
-        if (mode === 'dark') return true;
-        if (mode === 'light') return false;
-        return systemDarkQuery.matches;
-    }
-
-    function applyGameTheme() {
-        const mode = getThemeMode();
-        const isDark = resolveIsDark(mode);
-        document.body.classList.toggle('theme-dark', isDark);
-        document.body.classList.toggle('theme-light', !isDark);
-        document.body.dataset.themeMode = mode;
-        document.body.dataset.resolvedTheme = isDark ? 'dark' : 'light';
-
-        const homeLink = document.querySelector('#MenuFrame a[href="Home.html"]');
-        if (homeLink) {
-            const nextUrl = new URL(homeLink.getAttribute('href'), window.location.href);
-            nextUrl.searchParams.set('theme', mode);
-            homeLink.href = nextUrl.toString();
-        }
-    }
-
-    window.getMyCodeThemeMode = getThemeMode;
-    applyGameTheme();
-
-    systemDarkQuery.addEventListener('change', () => {
-        if (getThemeMode() === 'system') {
-            applyGameTheme();
-        }
-    });
-})();
 
 const playerName = new URLSearchParams(window.location.search).get('username12')?.trim().slice(0, 40) || 'Player';
 const scene = new THREE.Scene();
@@ -3586,6 +3541,6 @@ setTimeout(() => {
 }
 animate();
 </script>
-
+<script src="assets/Scripts/theme.js"></script>
 </body>
 </html>

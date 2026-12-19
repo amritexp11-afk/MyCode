@@ -1,5 +1,7 @@
 :root {
   color-scheme: light;
+  color: var(--mc-text);
+  background: var(--mc-page);
   --mc-page: #f5f7fb;
   --mc-surface: #ffffff;
   --mc-surface-alt: #e9eef5;
@@ -12,6 +14,8 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
+  color: var(--mc-text);
+  background: var(--mc-page);
   --mc-page: #17191c;
   --mc-surface: #202328;
   --mc-surface-alt: #292d33;
@@ -30,6 +34,14 @@ body {
 body {
   color: var(--mc-text);
   background-color: var(--mc-page) !important;
+}
+
+html[data-theme="light"] body {
+  color: var(--mc-text) !important;
+}
+
+html[data-theme="dark"] body {
+  color: var(--mc-text) !important;
 }
 
 body input,
@@ -58,6 +70,12 @@ body.theme-card-page button:hover {
 
 body.theme-card-page a {
   color: var(--mc-link);
+}
+
+body.theme-card-page input {
+  color: var(--mc-text);
+  border-color: var(--mc-border);
+  background: var(--mc-surface);
 }
 
 body.theme-card-page canvas {
