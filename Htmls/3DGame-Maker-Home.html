@@ -25,15 +25,23 @@
         .empty { color: #99aec3; padding: 30px; border: 1px dashed #38516a; border-radius: 12px; text-align: center; }
         .note { margin-top: 24px; font-size: 13px; }
     </style>
+    <link rel="stylesheet" href="assets/Scripts/theme.css">
 </head>
-<body>
-    <header>
+<body class="studio-projects-page">
+    <div class="studio-topbar">
+        <a class="studio-brand" href="Home.html">MyCode Studio</a>
+        <nav aria-label="Main navigation">
+            <a href="Home.html">Home</a>
+            <a href="Workspace.html">Workspace</a>
+            <a href="More.html">Settings</a>
+        </nav>
+    </div>
+    <header class="studio-page-header">
         <div><h1>MyCode 3D Studio</h1><p>Choose a project or start a new world.</p></div>
         <button class="primary" id="new-project">＋ New project</button>
-	
     </header>
     <main>
-        <div class="toolbar"><h2>Projects</h2><a href="Home.html">Home</a><a href="Workspace.html">Workspace</a><span id="save-note">Projects are saved in this browser.</span></div>
+        <div class="toolbar"><h2>Projects</h2><span id="save-note">Projects are saved in this browser.</span></div>
         <section id="project-list" class="projects" aria-live="polite"></section>
         <p class="note">Autosaved projects stay in this browser on this computer. Use “Save to File” in the editor to export a portable copy.</p>
     </main>
@@ -172,5 +180,6 @@
 
         renderProjects();
     </script>
+    <script src="assets/Scripts/theme.js"></script>
 </body>
 </html>

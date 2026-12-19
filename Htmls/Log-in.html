@@ -65,17 +65,6 @@
             margin-bottom: 6px;
         }
 
-        .theme-select {
-            width: auto;
-            padding: 4px 8px;
-            border-radius: 4px;
-            border: 1px solid #ccc;
-            background: rgba(255, 255, 255, 0.8);
-            color: #111827;
-            font-size: 12px;
-            cursor: pointer;
-        }
-
         .hide-login-btn {
             width: auto;
             margin: 0;
@@ -180,8 +169,7 @@
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
         }
 
-        body.theme-dark input,
-        body.theme-dark .theme-select {
+        body.theme-dark input {
             background: rgba(30, 41, 59, 0.8);
             color: #f8fafc;
             border-color: #475569;
@@ -240,6 +228,7 @@
             pointer-events: none;
         }
     </style>
+    <link rel="stylesheet" href="assets/Scripts/theme.css">
 </head>
 <body>
 <aside style="position: fixed; bottom: 8px; left: 10px; z-index: 9999; line-height: 0;">
@@ -271,11 +260,6 @@
 
 <div class="login-container" id="login-container">
     <div class="panel-controls">
-        <select id="theme-select" class="theme-select" aria-label="Theme mode" onchange="setThemeMode(this.value)">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
-        </select>
         <button type="button" class="hide-login-btn" onclick="toggleLoginPanel(true)">Hide Login</button>
     </div>
 
@@ -442,51 +426,11 @@ scene.add(stars);
 
 <script src="assets/Scripts/User.js"></script>
 <script>
-    const THEME_STORAGE_KEY = "mycode_theme";
-    const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-    function resolveTheme(mode) {
-        if (mode === "dark") return "dark";
-        if (mode === "light") return "light";
-        return systemDarkQuery.matches ? "dark" : "light";
-    }
-
-    function applyTheme(mode) {
-        const chosen = ["light", "dark", "system"].includes(mode) ? mode : "system";
-        const effective = resolveTheme(chosen);
-        document.body.classList.toggle("theme-dark", effective === "dark");
-        const select = document.getElementById("theme-select");
-        if (select) {
-            select.value = chosen;
-        }
-    }
-
-    function setThemeMode(mode) {
-        localStorage.setItem(THEME_STORAGE_KEY, mode);
-        applyTheme(mode);
-    }
-
-    function getSelectedThemeParam() {
-        const select = document.getElementById("theme-select");
-        const mode = select ? select.value : (localStorage.getItem(THEME_STORAGE_KEY) || "system");
-        return mode;
-    }
-
-    systemDarkQuery.addEventListener("change", () => {
-        const currentMode = localStorage.getItem(THEME_STORAGE_KEY) || "system";
-        if (currentMode === "system") {
-            applyTheme("system");
-        }
-    });
-
     function toggleLoginPanel(hide) {
         document.body.classList.toggle('login-hidden', Boolean(hide));
     }
 
     window.onload = function() {
-        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY) || "system";
-        applyTheme(savedTheme);
-
         const urlParams = new URLSearchParams(window.location.search);
         const errorType = urlParams.get('Error');
         const display = document.getElementById('error-display');
@@ -515,7 +459,6 @@ scene.add(stars);
             localStorage.removeItem(user.username);
         }
         const target = getPostLoginUrl();
-        target.searchParams.set('theme', getSelectedThemeParam());
         window.location.assign(target.toString());
     }
 
@@ -562,6 +505,6 @@ scene.add(stars);
         }
     }
 </script>
-
+<script src="assets/Scripts/theme.js"></script>
 </body>
 </html>

@@ -837,8 +837,9 @@
             .avatar-assignments { border-right: 0; border-bottom: 1px solid #3c3d40; }
         }
     </style>
+    <link rel="stylesheet" href="../assets/Scripts/theme.css">
 </head>
-<body>
+<body class="studio-editor-page">
 
     <div id="toast-container"></div>
     <div id="overlay">
@@ -850,6 +851,15 @@
     </div>
 
     <header>
+        <div class="studio-topbar">
+            <a class="studio-brand" href="Home.html">MyCode Studio</a>
+            <nav aria-label="Main navigation">
+                <a href="Home.html">Home</a>
+                <a href="3DGame-Maker-Home.html">Projects</a>
+                <a href="Workspace.html">Workspace</a>
+                <a href="More.html">Settings</a>
+            </nav>
+        </div>
         <div class="sys-menu">
             <div class="brand">MyCode Studio</div>
             <span onclick="location.href='3DGame-Maker-Home.html'">File / Projects</span>
@@ -3061,5 +3071,6 @@
     const playersToolbarSlot = document.getElementById('players-toolbar-slot');
     if (playersWidget && playersToolbarSlot) playersToolbarSlot.appendChild(playersWidget);
 </script>
+<script src="../assets/Scripts/theme.js"></script>
 </body>
 </html>
