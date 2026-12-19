@@ -13,9 +13,13 @@
     const isDark = mode === "dark" || (mode === "system" && media.matches);
     document.documentElement.dataset.theme = isDark ? "dark" : "light";
     document.documentElement.dataset.themeMode = mode;
+    document.body?.classList.toggle("theme-dark", isDark);
+    document.body?.classList.toggle("theme-light", !isDark);
     document.querySelectorAll("[data-theme-select]").forEach((select) => {
       select.value = mode;
     });
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.content = isDark ? "#17191c" : "#f5f7fb";
   }
 
   function setMode(mode) {

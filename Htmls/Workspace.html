@@ -42,7 +42,6 @@
     .button:hover { background: var(--surface-alt); }
     .button.primary { border-color: var(--accent); color: #fff; background: #1a73e8; }
     :root[data-theme="dark"] .button.primary { color: #17191c; background: var(--accent); }
-    .theme-select { min-height: 40px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface); }
     main { width: min(1120px, 92vw); margin: 36px auto; }
     .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
     .toolbar h2 { margin: 0; }
@@ -57,6 +56,7 @@
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
     @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
   </style>
+  <link rel="stylesheet" href="assets/Scripts/theme.css">
 </head>
 <body>
   <header>
@@ -68,12 +68,7 @@
       <a class="button" href="Home.html">Home</a>
       <a class="button" href="3DGame-Maker-Home.html">Open Studio</a>
       <a class="button primary" href="Publish.html">Published games</a>
-      <label class="sr-only" for="theme-select">Theme</label>
-      <select class="theme-select" id="theme-select" data-theme-select>
-        <option value="system">System</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
+      <a class="button" href="More.html">Settings</a>
     </nav>
   </header>
   <main>

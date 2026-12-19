@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#34495e">
   <title>MyCode</title>
+  <link rel="stylesheet" href="assets/Scripts/theme.css">
   <script type="importmap">
     {
       "imports": {
@@ -476,6 +477,7 @@
     <div class="topbar-right">
       <img id="player-icon" class="avatar" alt="Player Icon" width="32" height="32" style="display:none;">
       <a class="logout workspace-link" href="Workspace.html">Workspace</a>
+      <a class="logout workspace-link" href="More.html">Settings</a>
       <button class="logout" id="logout" type="button">Logout</button>
     </div>
   </header>
@@ -494,58 +496,6 @@
 <script src="../assets/Scripts/mobileSupport.js"></script>
 <script src="../assets/Scripts/character.js"></script>
 <script src="../assets/Scripts/User.js"></script>
-  <script>
-    (function () {
-      const THEME_STORAGE_KEY = "mycode_theme";
-      const systemDarkQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-      function getRequestedThemeMode() {
-        const params = new URLSearchParams(window.location.search);
-        const rawParam = (params.get("theme") || "").toLowerCase().trim();
-        if (["light", "dark", "system"].includes(rawParam)) {
-          localStorage.setItem(THEME_STORAGE_KEY, rawParam);
-          return rawParam;
-        }
-        const saved = (localStorage.getItem(THEME_STORAGE_KEY) || "system").toLowerCase().trim();
-        return ["light", "dark", "system"].includes(saved) ? saved : "system";
-      }
-
-      function resolveTheme(mode) {
-        if (mode === "dark") return "dark";
-        if (mode === "light") return "light";
-        return systemDarkQuery.matches ? "dark" : "light";
-      }
-
-      function applyHomeTheme() {
-        const mode = getRequestedThemeMode();
-        const effective = resolveTheme(mode);
-        document.body.classList.toggle("theme-dark", effective === "dark");
-        const metaTheme = document.querySelector('meta[name="theme-color"]');
-        if (metaTheme) {
-          metaTheme.setAttribute("content", effective === "dark" ? "#1e293b" : "#34495e");
-        }
-      }
-
-      window.getMyCodeThemeMode = getRequestedThemeMode;
-      applyHomeTheme();
-
-      systemDarkQuery.addEventListener("change", () => {
-        if (getRequestedThemeMode() === "system") {
-          applyHomeTheme();
-        }
-      });
-
-      const brandLink = document.querySelector(".brand");
-      if (brandLink) {
-        brandLink.addEventListener("click", (event) => {
-          event.preventDefault();
-          const targetUrl = new URL("Home.html", window.location.href);
-          targetUrl.searchParams.set("theme", getRequestedThemeMode());
-          window.location.href = targetUrl.toString();
-        });
-      }
-    })();
-  </script>
   <script>
     (function () {
       const STORAGE_KEYS = [
@@ -833,10 +783,6 @@
       if (username) {
         targetUrl.searchParams.set("username12", username);
       }
-      const themeMode = typeof window.getMyCodeThemeMode === "function"
-        ? window.getMyCodeThemeMode()
-        : "system";
-      targetUrl.searchParams.set("theme", themeMode);
       return targetUrl.toString();
     }
 
@@ -1089,7 +1035,6 @@
           localStorage.removeItem("session_token");
           localStorage.removeItem("current_user");
           const loginUrl = new URL("Log-in.html", window.location.href);
-          loginUrl.searchParams.set("theme", window.getMyCodeThemeMode());
           window.location.href = loginUrl.toString();
         } catch (error) {
           document.getElementById("welcome-title").textContent = `Could not sign out: ${error.message}`;
@@ -1097,5 +1042,6 @@
       });
     })();
   </script>
+  <script src="assets/Scripts/theme.js"></script>
 </body>
 </html>
