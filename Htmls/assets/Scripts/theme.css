@@ -109,7 +109,11 @@ body.theme-shell .topbar button {
 
 body.settings-page {
   color: var(--mc-text);
-  background: radial-gradient(ellipse at 70% -10%, #234557, var(--mc-page) 45%) !important;
+  background: radial-gradient(ellipse at 70% 0%, #dbeafe, transparent 70%), var(--mc-page) !important;
+}
+
+:root[data-theme="dark"] body.settings-page {
+  background: radial-gradient(ellipse at 70% 0%, #234557, transparent 70%), var(--mc-page) !important;
 }
 
 body.settings-page .topbar {
@@ -118,11 +122,15 @@ body.settings-page .topbar {
   border-bottom-color: var(--mc-border);
 }
 
-body.settings-page main,
 body.settings-page section {
   color: var(--mc-text);
   border-color: var(--mc-border);
-  background: var(--mc-surface);
+  background: color-mix(in srgb, var(--mc-surface) 84%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+body.settings-page main {
+  background: transparent;
 }
 
 body.settings-page input,
