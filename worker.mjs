@@ -255,6 +255,7 @@ export class PresenceChat {
   async fetch(request) {
     const url = new URL(request.url);
     const path = url.pathname;
+    if (path.startsWith("/api/auth/")) return this.handleAuthRequest(request, path);
     const isPlayers = path === "/api/players" || path === "/_presence/players";
     const isChat = path === "/api/chat";
     const isPublishedCatalog = path === "/api/published-games";
@@ -294,6 +295,135 @@ export class PresenceChat {
         "Cache-Control": "no-store",
       },
     });
+  }
+
+  async handleAuthRequest(request, path) {
+    const origin = request.headers.get("Origin");
+    const sameOrigin = origin && origin === new URL(request.url).origin;
+    if (origin && !sameOrigin && !AUTH_ALLOWED_ORIGINS.has(origin)) {
+      return authJsonResponse(403, { error: "Origin is not allowed." }, request);
+    }
+    if (request.method === "OPTIONS") return authOptionsResponse(request);
+    if (!["/api/auth/register", "/api/auth/login", "/api/auth/me", "/api/auth/logout"].includes(path)) {
+      return authJsonResponse(404, { error: "Unknown auth endpoint." }, request);
+    }
+    if (path === "/api/auth/me" && request.method === "GET") {
+      const user = await this.getAuthenticatedUser(request);
+      if (!user) return authJsonResponse(401, { error: "Not signed in." }, request);
+      return authJsonResponse(200, { user: publicUser(user) }, request);
+    }
+    if (request.method !== "POST") {
+      return authJsonResponse(405, { error: "Method not allowed." }, request);
+    }
+    let payload;
+    try {
+      payload = await readJson(request);
+    } catch (error) {
+      return authJsonResponse(400, { error: `Invalid request: ${error.message}` }, request);
+    }
+    if (path === "/api/auth/register") return this.registerUser(payload, request);
+    if (path === "/api/auth/login") return this.loginUser(payload, request);
+    return this.logoutUser(request);
+  }
+
+  async registerUser(payload, request) {
+    const username = typeof payload.username === "string" ? payload.username.trim() : "";
+    const password = payload.password;
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
+      return authJsonResponse(400, { error: "Username must be 3-32 letters, numbers, dots, underscores, or hyphens." }, request);
+    }
+    if (typeof password !== "string" || Array.from(password).length < 8 || Array.from(password).length > 128) {
+      return authJsonResponse(400, { error: "Password must be 8-128 characters." }, request);
+    }
+
+    const salt = randomToken().slice(0, 32);
+    const passwordHash = await derivePasswordHash(password, salt);
+    const user = {
+      id: crypto.randomUUID(),
+      username,
+      salt,
+      passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+    const usernameKey = `username:${username.toLowerCase()}`;
+    const registered = await this.ctx.storage.transaction(async (storage) => {
+      if (await storage.get(usernameKey)) return false;
+      await storage.put(usernameKey, user.id);
+      await storage.put(`user:${user.id}`, user);
+      return true;
+    });
+    if (!registered) return authJsonResponse(409, { error: "Username is already registered." }, request);
+    const token = await this.createSession(user);
+    return authJsonResponse(
+      201,
+      { user: publicUser(user) },
+      request,
+      authCookie(request, token, AUTH_SESSION_TTL_MS / 1000),
+    );
+  }
+
+  async loginUser(payload, request) {
+    const username = typeof payload.username === "string" ? payload.username.trim() : "";
+    const password = payload.password;
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username) || typeof password !== "string" || password.length > 128) {
+      return authJsonResponse(401, { error: "Invalid username or password." }, request);
+    }
+    const userId = await this.ctx.storage.get(`username:${username.toLowerCase()}`);
+    const user = userId ? await this.ctx.storage.get(`user:${userId}`) : null;
+    const salt = user?.salt || "00000000000000000000000000000000";
+    const candidateHash = await derivePasswordHash(password, salt);
+    if (!user || !hashesMatch(candidateHash, user.passwordHash)) {
+      return authJsonResponse(401, { error: "Invalid username or password." }, request);
+    }
+    const token = await this.createSession(user);
+    return authJsonResponse(
+      200,
+      { user: publicUser(user) },
+      request,
+      authCookie(request, token, AUTH_SESSION_TTL_MS / 1000),
+    );
+  }
+
+  async logoutUser(request) {
+    const token = this.getCookie(request, AUTH_COOKIE_NAME);
+    if (token) await this.ctx.storage.delete(`session:${await sha256Hex(token)}`);
+    return authJsonResponse(
+      200,
+      { ok: true },
+      request,
+      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+    );
+  }
+
+  async createSession(user) {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+    await this.ctx.storage.put(`session:${tokenHash}`, {
+      userId: user.id,
+      expiresAt: Date.now() + AUTH_SESSION_TTL_MS,
+    });
+    return token;
+  }
+
+  async getAuthenticatedUser(request) {
+    const token = this.getCookie(request, AUTH_COOKIE_NAME);
+    if (!token) return null;
+    const sessionKey = `session:${await sha256Hex(token)}`;
+    const session = await this.ctx.storage.get(sessionKey);
+    if (!session || session.expiresAt <= Date.now()) {
+      if (session) await this.ctx.storage.delete(sessionKey);
+      return null;
+    }
+    return this.ctx.storage.get(`user:${session.userId}`);
+  }
+
+  getCookie(request, name) {
+    const prefix = `${name}=`;
+    const cookie = (request.headers.get("Cookie") || "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(prefix));
+    return cookie ? cookie.slice(prefix.length) : "";
   }
 
   async getPlayers(url) {
@@ -342,7 +472,7 @@ export class PresenceChat {
     }
 
     if (path === "/api/chat") return this.postChat(payload);
-    if (path === "/api/published-games") return this.publishGame(payload);
+    if (path === "/api/published-games") return this.publishGame(request, payload);
     return this.postPlayer(payload, path);
   }
 
@@ -358,7 +488,9 @@ export class PresenceChat {
     return jsonResponse(200, { game });
   }
 
-  async publishGame(payload) {
+  async publishGame(request, payload) {
+    const user = await this.getAuthenticatedUser(request);
+    if (!user) return authJsonResponse(401, { error: "Sign in before publishing a game." }, request);
     const project = payload.project;
     if (
       !project || typeof project !== "object" || Array.isArray(project)
@@ -371,13 +503,12 @@ export class PresenceChat {
     }
 
     let name;
-    let author;
     try {
       name = cleanRequiredText(payload.name, 60, "Game name");
-      author = cleanRequiredText(payload.author || "MyCode Creator", 40, "Creator name");
     } catch (error) {
       return jsonResponse(400, { error: error.message });
     }
+    const author = user.username;
     const description = typeof payload.description === "string"
       ? printable(payload.description.trim()).slice(0, 500)
       : "";
@@ -520,6 +651,7 @@ export default {
     const url = new URL(request.url);
     if (
       API_PATHS.has(url.pathname)
+      || url.pathname.startsWith("/api/auth/")
       || url.pathname === "/api/published-games"
       || isPublishedGamePath(url.pathname)
     ) {
