@@ -7,14 +7,17 @@ Run a resilient HTTP/Auth server and keep it alive until stopped.
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
+import re
 import secrets
 import signal
 import socket
 import sys
 import threading
 import time
+import uuid
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +27,9 @@ from urllib.parse import urlsplit
 LOCK = threading.Lock()
 USERS: dict[str, dict[str, str]] = {}
 TOKENS: dict[str, dict[str, object]] = {}
+USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9._-]{3,32}$")
+SESSION_TTL_SECONDS = 7 * 24 * 60 * 60
+AUTH_COOKIE_NAME = "mycode_session"
 
 
 def _hash_password(password: str, salt: str) -> str:
@@ -55,13 +61,46 @@ class AuthAndFileRequestHandler(SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
         super().end_headers()
 
-    def _send_json(self, status: int, payload: dict[str, object]) -> None:
+    def _send_json(
+        self,
+        status: int,
+        payload: dict[str, object],
+        headers: dict[str, str] | None = None,
+    ) -> None:
         raw = json.dumps(payload).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(raw)))
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(raw)
+
+    def _cookie(self, token: str, max_age: int) -> str:
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+        return f"{AUTH_COOKIE_NAME}={token}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}"
+
+    def _read_cookie(self, name: str) -> str:
+        for part in self.headers.get("Cookie", "").split(";"):
+            key, separator, value = part.strip().partition("=")
+            if separator and key == name:
+                return value
+        return ""
+
+    def _public_user(self, username: str) -> dict[str, str] | None:
+        user = USERS.get(username.lower())
+        if not user:
+            return None
+        return {
+            "id": user["id"],
+            "username": user["username"],
+            "createdAt": user["createdAt"],
+        }
+
+    def _new_session(self, username: str) -> tuple[str, str]:
+        token = secrets.token_urlsafe(32)
+        TOKENS[token] = {"username": username.lower(), "expires": time.time() + SESSION_TTL_SECONDS}
+        return token, self._cookie(token, SESSION_TTL_SECONDS)
 
     def _read_json(self) -> dict[str, object]:
         try:
@@ -85,6 +124,21 @@ class AuthAndFileRequestHandler(SimpleHTTPRequestHandler):
         if path in {"/health", "/api/auth/health"}:
             self._send_json(200, {"ok": True, "service": "auth"})
             return
+        if path == "/api/auth/me":
+            token = self._read_cookie(AUTH_COOKIE_NAME)
+            with LOCK:
+                session = TOKENS.get(token)
+                if not session or float(session["expires"]) < time.time():
+                    if session:
+                        TOKENS.pop(token, None)
+                    self._send_json(401, {"error": "Not signed in."})
+                    return
+                user = self._public_user(str(session["username"]))
+            if not user:
+                self._send_json(401, {"error": "Not signed in."})
+                return
+            self._send_json(200, {"user": user})
+            return
         super().do_GET()
 
     def do_POST(self):
@@ -95,41 +149,59 @@ class AuthAndFileRequestHandler(SimpleHTTPRequestHandler):
             self._send_json(400, {"error": str(exc)})
             return
 
+        if path == "/api/auth/logout":
+            token = self._read_cookie(AUTH_COOKIE_NAME)
+            with LOCK:
+                TOKENS.pop(token, None)
+            self._send_json(
+                200,
+                {"ok": True},
+                {"Set-Cookie": self._cookie("", 0)},
+            )
+            return
+
         if path in {"/api/auth/register", "/api/register"}:
-            username = str(payload.get("username") or "").strip()[:32]
-            password = str(payload.get("password") or "")
-            if len(username) < 2 or len(password) < 4:
-                self._send_json(400, {"error": "Username (>=2) and password (>=4) required."})
+            username = str(payload.get("username") or "").strip()
+            password = payload.get("password")
+            if not USERNAME_PATTERN.fullmatch(username):
+                self._send_json(400, {"error": "Username must be 3-32 letters, numbers, dots, underscores, or hyphens."})
+                return
+            if not isinstance(password, str) or len(password) < 8 or len(password) > 128:
+                self._send_json(400, {"error": "Password must be 8-128 characters."})
                 return
             with LOCK:
-                if username in USERS:
-                    self._send_json(409, {"error": "Username already exists."})
+                normalized = username.lower()
+                if normalized in USERS:
+                    self._send_json(409, {"error": "Username is already registered."})
                     return
                 salt = secrets.token_hex(16)
-                USERS[username] = {"salt": salt, "hash": _hash_password(password, salt)}
-                token = secrets.token_urlsafe(24)
-                TOKENS[token] = {"username": username, "expires": time.time() + 86400}
-            self._send_json(200, {"ok": True, "username": username, "token": token})
+                USERS[normalized] = {
+                    "id": str(uuid.uuid4()),
+                    "username": username,
+                    "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                    "salt": salt,
+                    "hash": _hash_password(password, salt),
+                }
+                token, cookie = self._new_session(normalized)
+                user = self._public_user(normalized)
+            self._send_json(201, {"user": user}, {"Set-Cookie": cookie})
             return
 
         if path in {"/api/auth/login", "/api/login"}:
-            username = str(payload.get("username") or "").strip()[:32]
-            password = str(payload.get("password") or "")
-            if not username:
-                self._send_json(400, {"error": "Username required."})
+            username = str(payload.get("username") or "").strip()
+            password = payload.get("password")
+            if not USERNAME_PATTERN.fullmatch(username) or not isinstance(password, str) or len(password) > 128:
+                self._send_json(401, {"error": "Invalid username or password."})
                 return
             with LOCK:
-                user = USERS.get(username)
-                if user:
-                    if _hash_password(password, user["salt"]) != user["hash"]:
-                        self._send_json(401, {"error": "Invalid credentials."})
-                        return
-                else:
-                    salt = secrets.token_hex(16)
-                    USERS[username] = {"salt": salt, "hash": _hash_password(password or "guest", salt)}
-                token = secrets.token_urlsafe(24)
-                TOKENS[token] = {"username": username, "expires": time.time() + 86400}
-            self._send_json(200, {"ok": True, "username": username, "token": token})
+                normalized = username.lower()
+                user = USERS.get(normalized)
+                if not user or not hmac.compare_digest(_hash_password(password, user["salt"]), user["hash"]):
+                    self._send_json(401, {"error": "Invalid username or password."})
+                    return
+                token, cookie = self._new_session(normalized)
+                public_user = self._public_user(normalized)
+            self._send_json(200, {"user": public_user}, {"Set-Cookie": cookie})
             return
 
         if path in {"/api/auth/verify", "/api/verify"}:
@@ -139,7 +211,8 @@ class AuthAndFileRequestHandler(SimpleHTTPRequestHandler):
                 if not session or float(session["expires"]) < time.time():
                     self._send_json(401, {"ok": False, "error": "Invalid or expired token."})
                     return
-                self._send_json(200, {"ok": True, "username": session["username"]})
+                user = self._public_user(str(session["username"]))
+                self._send_json(200, {"ok": True, "user": user})
             return
 
         self._send_json(404, {"error": "Unknown auth endpoint."})
