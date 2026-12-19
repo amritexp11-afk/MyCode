@@ -2,6 +2,7 @@ const STATE_KEY = "api-state";
 const PUBLISHED_CATALOG_KEY = "published-catalog";
 const PRESENCE_TTL_MS = 45_000;
 const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
+const PLAYER_KEY_PATTERN = /^[0-9a-f]{64}$/;
 const GAME_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
 const SERVER_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
 const AVATAR_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
@@ -28,7 +29,7 @@ function jsonResponse(status, payload) {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
       "Cache-Control": "no-store",
       "Content-Type": "application/json; charset=utf-8",
     },
@@ -48,7 +49,7 @@ function authJsonResponse(status, payload, request, cookie = null) {
 function authOptionsResponse(request) {
   const headers = new Headers({
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
     "Cache-Control": "no-store",
   });
   addAuthCorsHeaders(headers, request);
@@ -281,7 +282,7 @@ export class PresenceChat {
       return jsonResponse(200, { ok: true, service: "presence" });
     }
     if ((isPlayers || isChat) && request.method === "GET") {
-      return isPlayers ? this.getPlayers(url) : this.getMessages(url);
+      return isPlayers ? this.getPlayers(url) : this.getMessages(url, request);
     }
     if (isPublishedCatalog && request.method === "GET") return this.getPublishedGames();
     if (isPublishedGame && request.method === "GET") return this.getPublishedGame(publishedGameId);
@@ -294,7 +295,7 @@ export class PresenceChat {
         "Allow": isHealth || isPublishedGame ? "GET, OPTIONS" : "GET, POST, OPTIONS",
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type",
+        "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
         "Cache-Control": "no-store",
       },
     });
@@ -465,12 +466,12 @@ export class PresenceChat {
       }
       return activePlayers
         .filter((player) => game === null || player.game === game)
-        .map(({ lastSeen, ...player }) => player);
+        .map(({ lastSeen, playerKeyHash, ...player }) => player);
     });
     return jsonResponse(200, { players });
   }
 
-  async getMessages(url) {
+  async getMessages(url, request) {
     const game = url.searchParams.get("game") ?? "3d-world";
     const scope = url.searchParams.get("scope") ?? "game";
     const server = url.searchParams.get("server") ?? "main";
@@ -478,6 +479,7 @@ export class PresenceChat {
     const beforeValue = url.searchParams.get("before");
     const limitValue = url.searchParams.get("limit") ?? String(MAX_CHAT_HISTORY);
     const playerId = url.searchParams.get("playerId");
+    const playerKey = request.headers.get("X-Player-Key") || "";
     if (
       !validGame(game)
       || !["server", "game", "platform"].includes(scope)
@@ -486,6 +488,7 @@ export class PresenceChat {
       || (beforeValue !== null && !/^[+-]?\d+$/.test(beforeValue))
       || !/^\d+$/.test(limitValue)
       || (playerId !== null && !validPlayerId(playerId))
+      || (playerKey !== "" && !PLAYER_KEY_PATTERN.test(playerKey))
     ) {
       return jsonResponse(400, { error: "Invalid chat query." });
     }
@@ -501,6 +504,15 @@ export class PresenceChat {
       return jsonResponse(400, { error: "Invalid chat query." });
     }
     const state = (await this.ctx.storage.get(STATE_KEY)) || initialState();
+    const playerKeyHash = playerKey ? await sha256Hex(playerKey) : null;
+    const authenticatedPlayer = playerKeyHash && playerId
+      ? state.players.find((player) => (
+        player.id === playerId
+        && player.playerKeyHash
+        && hashesMatch(playerKeyHash, player.playerKeyHash)
+        && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+      ))
+      : null;
     const matchesScope = (message) => {
       const messageScope = message.scope ?? "game";
       if (messageScope !== scope) return false;
@@ -510,7 +522,15 @@ export class PresenceChat {
     };
     let messages = state.messages.filter((message) => {
       if (!matchesScope(message)) return false;
-      if (message.recipientId && message.recipientId !== playerId && message.playerId !== playerId) return false;
+      if (message.recipientId) {
+        const isSender = authenticatedPlayer
+          && message.playerId === authenticatedPlayer.id
+          && message.senderKeyHash === playerKeyHash;
+        const isRecipient = authenticatedPlayer
+          && message.recipientId === authenticatedPlayer.id
+          && message.recipientKeyHash === playerKeyHash;
+        if (!isSender && !isRecipient) return false;
+      }
       if (before !== null) return message.sequence < before;
       return message.sequence > after;
     });
@@ -616,13 +636,26 @@ export class PresenceChat {
   async postPlayer(payload, path) {
     const playerId = payload.id;
     if (!validPlayerId(playerId)) return jsonResponse(400, { error: "Invalid player id." });
+    if (payload.playerKey !== undefined && (
+      typeof payload.playerKey !== "string" || !PLAYER_KEY_PATTERN.test(payload.playerKey)
+    )) {
+      return jsonResponse(400, { error: "Invalid player key." });
+    }
+    const playerKeyHash = payload.playerKey ? await sha256Hex(payload.playerKey) : null;
     const action = payload.action || "heartbeat";
     if (action === "leave" || path === "/_presence/leave") {
-      await this.ctx.storage.transaction(async (storage) => {
+      const removed = await this.ctx.storage.transaction(async (storage) => {
         const state = (await storage.get(STATE_KEY)) || initialState();
+        const player = state.players.find((entry) => entry.id === playerId);
+        if (
+          player?.playerKeyHash
+          && (!playerKeyHash || !hashesMatch(playerKeyHash, player.playerKeyHash))
+        ) return false;
         state.players = state.players.filter((player) => player.id !== playerId);
         await storage.put(STATE_KEY, state);
+        return true;
       });
+      if (!removed) return jsonResponse(403, { error: "Player session key does not match." });
       return jsonResponse(200, { ok: true });
     }
     if (action !== "heartbeat") {
@@ -651,15 +684,33 @@ export class PresenceChat {
       return jsonResponse(400, { error: error.message });
     }
 
-    await this.ctx.storage.transaction(async (storage) => {
+    const updated = await this.ctx.storage.transaction(async (storage) => {
       const state = (await storage.get(STATE_KEY)) || initialState();
-      const player = { id: playerId, name, game, server, position, avatar, lastSeen: Date.now() };
       const index = state.players.findIndex((entry) => entry.id === playerId);
+      const existing = index === -1 ? null : state.players[index];
+      if (
+        existing?.playerKeyHash
+        && (!playerKeyHash || !hashesMatch(playerKeyHash, existing.playerKeyHash))
+      ) return false;
+      const player = {
+        id: playerId,
+        name,
+        game,
+        server,
+        position,
+        avatar,
+        ...(playerKeyHash || existing?.playerKeyHash
+          ? { playerKeyHash: playerKeyHash || existing.playerKeyHash }
+          : {}),
+        lastSeen: Date.now(),
+      };
       if (index === -1) state.players.push(player);
       else state.players[index] = player;
       state.players = state.players.filter((entry) => Date.now() - entry.lastSeen <= PRESENCE_TTL_MS);
       await storage.put(STATE_KEY, state);
+      return true;
     });
+    if (!updated) return jsonResponse(403, { error: "Player session key does not match." });
     return jsonResponse(200, { ok: true });
   }
 
