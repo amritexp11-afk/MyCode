@@ -113,6 +113,8 @@ body.settings-page {
 }
 
 body.settings-page .topbar {
+  color: #fff;
+  background: #34495e;
   border-bottom-color: var(--mc-border);
 }
 
