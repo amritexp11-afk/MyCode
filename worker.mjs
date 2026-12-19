@@ -8,6 +8,16 @@ const MAX_BODY_BYTES = 8192;
 const MAX_PUBLISHED_GAME_BYTES = 512 * 1024;
 const MAX_PUBLISHED_GAMES = 500;
 const PUBLISHED_ID_PATTERN = /^[0-9a-f-]{36}$/i;
+const AUTH_COOKIE_NAME = "__Host-mycode_session";
+const AUTH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PASSWORD_HASH_ITERATIONS = 100_000;
+const AUTH_ALLOWED_ORIGINS = new Set([
+  "https://mycode.mycode-web.workers.dev",
+  "http://localhost:8765",
+  "http://127.0.0.1:8765",
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+]);
 
 function jsonResponse(status, payload) {
   return new Response(JSON.stringify(payload), {
@@ -20,6 +30,77 @@ function jsonResponse(status, payload) {
       "Content-Type": "application/json; charset=utf-8",
     },
   });
+}
+
+function authJsonResponse(status, payload, request, cookie = null) {
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+  });
+  addAuthCorsHeaders(headers, request);
+  if (cookie) headers.append("Set-Cookie", cookie);
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function authOptionsResponse(request) {
+  const headers = new Headers({
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Cache-Control": "no-store",
+  });
+  addAuthCorsHeaders(headers, request);
+  return new Response(null, { status: 204, headers });
+}
+
+function addAuthCorsHeaders(headers, request) {
+  const origin = request.headers.get("Origin");
+  if (origin && AUTH_ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+    headers.set("Vary", "Origin");
+  }
+}
+
+function authCookie(request, token, maxAge) {
+  const origin = request.headers.get("Origin");
+  const sameSite = !origin || origin === new URL(request.url).origin ? "Lax" : "None";
+  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=${maxAge}`;
+}
+
+function randomToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function bytesToHex(bytes) {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(value) {
+  return bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+async function derivePasswordHash(password, saltHex) {
+  const salt = new Uint8Array(saltHex.match(/.{2}/g).map((part) => Number.parseInt(part, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const hash = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PASSWORD_HASH_ITERATIONS, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return bytesToHex(hash);
+}
+
+function hashesMatch(left, right) {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+function publicUser(user) {
+  return { id: user.id, username: user.username, createdAt: user.createdAt };
 }
 
 function emptyResponse() {
