@@ -163,6 +163,12 @@ body.studio-editor-page .studio-topbar {
 
 .studio-topbar {
   justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.studio-topbar nav {
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .studio-topbar .studio-brand {
@@ -280,6 +286,20 @@ body.studio-projects-page button.danger {
   border-color: #93c5fd !important;
 }
 
+:root[data-theme="light"] body.studio-editor-page .mode-switch {
+  background: #e2e8f0 !important;
+  border-color: #cbd5e1 !important;
+}
+
+:root[data-theme="light"] body.studio-editor-page .mode-switch button {
+  color: #334155 !important;
+}
+
+:root[data-theme="light"] body.studio-editor-page .mode-switch button.active {
+  color: #0f172a !important;
+  background: #bfdbfe !important;
+}
+
 :root[data-theme="light"] body.studio-editor-page button.studio-btn {
   color: #253247 !important;
   background: #fff !important;
@@ -311,9 +331,19 @@ body.studio-projects-page button.danger {
 
 :root[data-theme="light"] body.studio-editor-page .panel-tab,
 :root[data-theme="light"] body.studio-editor-page .toolbox-section-title,
-:root[data-theme="light"] body.studio-editor-page .toolbox-card,
 :root[data-theme="light"] body.studio-editor-page .explorer-item {
   color: #334155 !important;
+}
+
+:root[data-theme="light"] body.studio-editor-page .toolbox-card {
+  color: #334155 !important;
+  background: #f1f5f9 !important;
+}
+
+:root[data-theme="light"] body.studio-editor-page .panel-tab.active,
+:root[data-theme="light"] body.studio-editor-page .explorer-item.selected {
+  color: #0f172a !important;
+  background: #dbeafe !important;
 }
 
 :root[data-theme="light"] body.studio-editor-page input,
