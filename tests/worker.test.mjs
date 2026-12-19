@@ -291,6 +291,13 @@ test("auth returns safe user details, stores a password hash, and uses an HttpOn
 
 test("unsupported methods return 405 and Worker routes API separately from assets", async () => {
   const api = createApi();
+  const chatPreflight = await api.fetch(new Request("https://example.test/api/chat", {
+    method: "OPTIONS",
+    headers: { "Access-Control-Request-Headers": "content-type,x-player-key" },
+  }));
+  assert.equal(chatPreflight.status, 204);
+  assert.match(chatPreflight.headers.get("Access-Control-Allow-Headers"), /X-Player-Key/i);
+
   const response = await api.fetch(new Request("https://example.test/api/players", { method: "PUT" }));
   assert.equal(response.status, 405);
   assert.equal(response.headers.get("Allow"), "GET, POST, OPTIONS");
