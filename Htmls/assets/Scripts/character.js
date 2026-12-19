@@ -1283,7 +1283,8 @@
       flex-direction: column;
       gap: 8px;
       width: min(360px, calc(100vw - 32px));
-      height: min(360px, calc(100vh - 100px));
+      height: min(460px, calc(100vh - 100px));
+      overflow-y: auto;
       margin-bottom: 9px;
       padding: 10px;
       border: 1px solid var(--panel-border);
@@ -1294,10 +1295,18 @@
     #myscript2-chat .chat-panel[hidden] { display: none; }
     #myscript2-chat header { display: flex; justify-content: space-between; align-items: center; }
     #myscript2-chat .chat-status { color: var(--panel-muted); font-size: 11px; }
+    #myscript2-chat .chat-scope-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+    #myscript2-chat .chat-scope-tab { padding: 5px 4px; font-size: 11px; }
+    #myscript2-chat .chat-scope-tab[aria-selected="true"] { border-color: #38bdf8; box-shadow: inset 0 0 0 1px #38bdf8; }
+    #myscript2-chat .chat-history-tools { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    #myscript2-chat .chat-history-tools label { display: flex; align-items: center; gap: 4px; color: var(--panel-muted); font-size: 11px; }
+    #myscript2-chat .chat-history-tools input { width: 54px; padding: 5px; }
+    #myscript2-chat .chat-history-tools button { padding: 5px 7px; font-size: 11px; }
+    #myscript2-chat .chat-history-status { flex: 1 1 100%; color: var(--panel-muted); font-size: 10px; }
     #myscript2-chat .chat-messages {
       display: flex;
       flex: 1;
-      min-height: 56px;
+      min-height: 48px;
       flex-direction: column;
       gap: 5px;
       overflow: auto;
@@ -1308,6 +1317,12 @@
     }
     #myscript2-chat .chat-message { color: var(--log-text); }
     #myscript2-chat .chat-message.chat-death { color: var(--death-text); font-weight: 700; }
+    #myscript2-chat .chat-whisper { border: 1px solid var(--panel-border); border-radius: 6px; padding: 5px 7px; }
+    #myscript2-chat .chat-whisper summary { color: var(--panel-text); cursor: pointer; font-size: 11px; font-weight: 650; }
+    #myscript2-chat .chat-whisper-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-top: 6px; }
+    #myscript2-chat .chat-whisper-fields label { display: flex; flex-direction: column; gap: 3px; color: var(--panel-muted); font-size: 10px; }
+    #myscript2-chat .chat-whisper-fields select { width: 100%; min-width: 0; padding: 5px; border: 1px solid var(--panel-border); border-radius: 5px; color: var(--panel-text); background: var(--input-bg); font: inherit; }
+    #myscript2-chat .chat-whisper-status { grid-column: 1 / -1; margin: 0; color: var(--panel-muted); font-size: 10px; }
     #myscript2-chat .chat-safe-picker { display: flex; flex-direction: column; gap: 4px; }
     #myscript2-chat .chat-search-label { color: var(--panel-muted); font-size: 11px; }
     #myscript2-chat .chat-search {
@@ -1365,7 +1380,7 @@
     }
     html.device-mobile #myscript2-presence .presence-panel,
     html.device-mobile #myscript2-chat .chat-panel {
-      max-height: 50vh;
+      max-height: 75vh;
     }
   `;
   document.head.appendChild(themeStyle);
@@ -1373,6 +1388,8 @@
   // --- Presence Module ---
   const presenceScript = document.querySelector("script[data-game]");
   const game = presenceScript?.dataset.game || "3d-world";
+  const requestedServer = new URLSearchParams(location.search).get("server") || presenceScript?.dataset.server || "main";
+  const gameServer = /^[A-Za-z0-9_-]{1,48}$/.test(requestedServer) ? requestedServer : "main";
   const apiBase = "https://mycode.mycode-web.workers.dev";
   const storage = window.localStorage;
   const playerIdKey = "myscript2_player_id";
@@ -1431,6 +1448,7 @@
   const presenceList = widget.querySelector(".presence-list");
   const nameInput = widget.querySelector("#presence-name");
   const nameForm = widget.querySelector(".presence-name-form");
+  let activePlayers = [];
   const savedName = storage.getItem("player_name") || storage.getItem("current_user") || "";
   const urlName = new URLSearchParams(location.search).get("username12")?.trim().slice(0, 40);
   const lockedName = game === "3d-world" ? (urlName || "Player") : null;
@@ -1462,9 +1480,11 @@
     const response = await fetch(presenceApiUrl, { cache: "no-store" });
     if (!response.ok) throw new Error(`Presence server returned ${response.status}.`);
     const data = await response.json();
-    window.MyScript2Presence.setPlayers(data.players);
+    activePlayers = Array.isArray(data.players) ? data.players : [];
+    window.MyScript2Presence.setPlayers(activePlayers);
+    window.MyScript2Chat?.updatePlayers(activePlayers);
     presenceList.replaceChildren();
-    data.players.forEach((player) => {
+    activePlayers.forEach((player) => {
       const item = document.createElement("li");
       const dot = document.createElement("span");
       dot.className = "presence-dot";
@@ -1487,8 +1507,8 @@
       item.append(dot, label, loc);
       presenceList.appendChild(item);
     });
-    presenceCount.textContent = String(data.players.length);
-    presenceStatus.textContent = `${data.players.length} player${data.players.length === 1 ? "" : "s"} connected`;
+    presenceCount.textContent = String(activePlayers.length);
+    presenceStatus.textContent = `${activePlayers.length} player${activePlayers.length === 1 ? "" : "s"} connected`;
   };
   const heartbeat = async () => {
     const response = await sendPresence({
@@ -1496,6 +1516,7 @@
       id: playerId,
       name: playerName(),
       game,
+      server: gameServer,
       isMobile: detectDevice().isMobile,
       position: game === "3d-world" ? currentPosition : null,
       avatar: game === "3d-world" ? getAvatar() : null,
