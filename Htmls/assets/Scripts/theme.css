@@ -125,7 +125,7 @@ body.settings-page .topbar {
 body.settings-page section {
   color: var(--mc-text);
   border-color: var(--mc-border);
-  background: color-mix(in srgb, var(--mc-surface) 84%, transparent);
+  background: color-mix(in srgb, var(--mc-surface) 75%, transparent);
   backdrop-filter: blur(10px);
 }
 
