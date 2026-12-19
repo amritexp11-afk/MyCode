@@ -251,6 +251,7 @@
     title="Version Display"
   ></iframe>
 
+  <script src="assets/Scripts/User.js"></script>
   <script>
     window.addEventListener('message', (event) => {
       if (event.data && event.data.type === 'resizeVersionEmbed') {
@@ -495,62 +496,68 @@ scene.add(stars);
             display.innerText = "Please log in first.";
         }
 
-        // Default test account
-        if (!localStorage.getItem('admin')) {
-            localStorage.setItem('admin', '123');
-        }
     };
 
-    function generateToken(length = 32) {
-        const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-        let token = '';
-        for (let i = 0; i < length; i++) {
-            token += chars.charAt(Math.floor(Math.random() * chars.length));
+    function getPostLoginUrl() {
+        const requested = new URLSearchParams(window.location.search).get('return');
+        const target = requested ? new URL(requested, window.location.href) : new URL('Home.html', window.location.href);
+        if (target.origin !== window.location.origin || target.pathname.toLowerCase().endsWith('/log-in.html')) {
+            return new URL('Home.html', window.location.href);
         }
-        return token;
+        return target;
     }
 
-    // --- NEW REGISTER FUNCTION ---
-    function register() {
-        const newUser = document.getElementById('RegisterUser').value;
+    function finishSignIn(user, password) {
+        localStorage.setItem('current_user', user.username);
+        localStorage.removeItem('session_token');
+        if (localStorage.getItem(user.username) === password) {
+            localStorage.removeItem(user.username);
+        }
+        const target = getPostLoginUrl();
+        target.searchParams.set('theme', getSelectedThemeParam());
+        window.location.assign(target.toString());
+    }
+
+    async function register() {
+        const newUser = document.getElementById('RegisterUser').value.trim();
         const newPass = document.getElementById('RegisterPass').value;
         const display = document.getElementById('error-display');
-
-        if (newUser === "" || newPass === "") {
-            display.style.color = "#c50000";
-            display.innerText = "Fields cannot be empty.";
-            return;
-        }
-
-        if (localStorage.getItem(newUser)) {
-            display.style.color = "#c50000";
-            display.innerText = "Username already exists.";
-        } else {
-            localStorage.setItem(newUser, newPass);
-            display.style.color = "green";
-            display.innerText = "Account created! You can now login.";
-            // Clear register fields
+        display.style.color = "#c50000";
+        display.innerText = "Creating account…";
+        try {
+            const user = await window.User.RegisterUser(newUser, newPass);
             document.getElementById('RegisterUser').value = "";
             document.getElementById('RegisterPass').value = "";
+            finishSignIn(user, newPass);
+        } catch (error) {
+            display.innerText = error.message;
         }
     }
 
-    function login() {
-        const u = document.getElementById('user').value;
+    async function login() {
+        const u = document.getElementById('user').value.trim();
         const p = document.getElementById('pass').value;
-        const savedPass = localStorage.getItem(u);
         const display = document.getElementById('error-display');
-
-        if (savedPass && savedPass === p) {
-            const token = generateToken();
-            localStorage.setItem('session_token', token);
-            localStorage.setItem('current_user', u);
-            localStorage.setItem("usage_" + token, "0");
-            const themeParam = getSelectedThemeParam();
-            window.location.href = "Home.html?Token=" + token + "&Name=" + u + "&theme=" + themeParam;
-        } else {
-            display.style.color = "#c50000";
-            display.innerText = "Invalid Login.";
+        display.style.color = "#c50000";
+        display.innerText = "Signing in…";
+        try {
+            const user = await window.User.LoginUser(u, p);
+            finishSignIn(user, p);
+        } catch (error) {
+            const legacyPassword = localStorage.getItem(u);
+            if (error.status === 401 && legacyPassword && legacyPassword === p) {
+                try {
+                    const migratedUser = await window.User.RegisterUser(u, p);
+                    finishSignIn(migratedUser, p);
+                    return;
+                } catch (migrationError) {
+                    display.innerText = migrationError.status === 409
+                        ? "Invalid username or password."
+                        : migrationError.message;
+                    return;
+                }
+            }
+            display.innerText = error.message;
         }
     }
 </script>
