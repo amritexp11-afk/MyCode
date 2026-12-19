@@ -1397,6 +1397,10 @@
   const playerId = sessionStorage.getItem(playerIdKey)
     || (crypto.randomUUID ? crypto.randomUUID() : `player_${Date.now()}_${Math.random().toString(36).slice(2)}`);
   sessionStorage.setItem(playerIdKey, playerId);
+  const playerKeyStorageKey = `myscript2_player_key:${playerId}`;
+  const playerKey = sessionStorage.getItem(playerKeyStorageKey)
+    || Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  sessionStorage.setItem(playerKeyStorageKey, playerKey);
   let currentPosition = null;
 
   const getAvatar = () => {
@@ -1516,6 +1520,7 @@
     const response = await sendPresence({
       action: "heartbeat",
       id: playerId,
+      playerKey,
       name: playerName(),
       game,
       server: gameServer,
@@ -1564,7 +1569,7 @@
   const heartbeatTimer = window.setInterval(connect, game === "3d-world" ? 250 : 10000);
   window.addEventListener("pagehide", () => {
     window.clearInterval(heartbeatTimer);
-    const body = JSON.stringify({ action: "leave", id: playerId });
+    const body = JSON.stringify({ action: "leave", id: playerId, playerKey });
     navigator.sendBeacon?.(presenceApiUrl, new Blob([body], { type: "text/plain" }));
   }, { once: true });
 
@@ -1878,7 +1883,9 @@
     pollInFlight = true;
     const generation = scopeGeneration;
     try {
-      const response = await request(createMessagesUrl({ limit, latest: true }));
+      const response = await request(createMessagesUrl({ limit, latest: true }), {
+        headers: { "X-Player-Key": playerKey },
+      });
       if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
       const data = await response.json();
       if (generation !== scopeGeneration) return false;
@@ -1921,7 +1928,9 @@
     const previousHeight = messages.scrollHeight;
     const previousTop = messages.scrollTop;
     try {
-      const response = await request(createMessagesUrl({ before: firstSequence, limit: count }));
+      const response = await request(createMessagesUrl({ before: firstSequence, limit: count }), {
+        headers: { "X-Player-Key": playerKey },
+      });
       if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
       const data = await response.json();
       if (generation !== scopeGeneration) return;
@@ -1947,7 +1956,9 @@
     const generation = scopeGeneration;
     const scope = activeScope;
     try {
-      const response = await request(createMessagesUrl({ after: lastSequence, limit: 100 }));
+      const response = await request(createMessagesUrl({ after: lastSequence, limit: 100 }), {
+        headers: { "X-Player-Key": playerKey },
+      });
       if (!response.ok) throw new Error(`Chat server returned ${response.status}.`);
       const data = await response.json();
       if (generation !== scopeGeneration || scope !== activeScope) return;
@@ -1991,7 +2002,10 @@
       text: cleanText,
       kind,
     };
-    if (route.recipientId) payload.recipientId = route.recipientId;
+    if (route.recipientId) {
+      payload.recipientId = route.recipientId;
+      payload.playerKey = playerKey;
+    }
     try {
       const response = await request(chatApiUrl, {
         method: "POST",

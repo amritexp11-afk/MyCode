@@ -113,7 +113,7 @@ function emptyResponse() {
     headers: {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
       "Cache-Control": "no-store",
     },
   });
@@ -733,6 +733,11 @@ export class PresenceChat {
     const scope = payload.scope ?? "game";
     const server = payload.server ?? "main";
     const recipientId = payload.recipientId;
+    if (payload.playerKey !== undefined && (
+      typeof payload.playerKey !== "string" || !PLAYER_KEY_PATTERN.test(payload.playerKey)
+    )) {
+      return jsonResponse(400, { error: "Invalid player key." });
+    }
     if (
       !["server", "game", "platform"].includes(scope)
       || typeof server !== "string" || !SERVER_PATTERN.test(server)
@@ -744,16 +749,31 @@ export class PresenceChat {
     const result = await this.ctx.storage.transaction(async (storage) => {
       const state = (await storage.get(STATE_KEY)) || initialState();
       let recipient = null;
+      let sender = null;
       if (recipientId) {
+        const playerKeyHash = payload.playerKey ? await sha256Hex(payload.playerKey) : null;
+        sender = state.players.find((player) => (
+          player.id === payload.id
+          && player.playerKeyHash
+          && playerKeyHash
+          && hashesMatch(playerKeyHash, player.playerKeyHash)
+          && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+        ));
+        if (!sender) {
+          return { error: "A valid player session is required to send a whisper.", status: 403 };
+        }
         recipient = state.players.find((player) => (
           player.id === recipientId
+          && player.playerKeyHash
           && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
           && (
             scope === "platform"
             || (player.game === payload.game && (scope !== "server" || (player.server ?? "main") === server))
           )
         ));
-        if (!recipient) return { error: "That player is no longer available in this chat." };
+        if (!recipient) {
+          return { error: "That player is no longer available in this chat.", status: 404 };
+        }
       }
       const entry = {
         sequence: state.nextSequence,
@@ -769,6 +789,8 @@ export class PresenceChat {
       if (recipient) {
         entry.recipientId = recipient.id;
         entry.recipientName = recipient.name;
+        entry.senderKeyHash = sender.playerKeyHash;
+        entry.recipientKeyHash = recipient.playerKeyHash;
       }
       state.nextSequence += 1;
       state.messages.push(entry);
@@ -778,7 +800,7 @@ export class PresenceChat {
       await storage.put(STATE_KEY, state);
       return { message: entry };
     });
-    if (result.error) return jsonResponse(404, { error: result.error });
+    if (result.error) return jsonResponse(result.status, { error: result.error });
     return jsonResponse(200, { message: result.message });
   }
 }
