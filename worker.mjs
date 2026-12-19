@@ -15,6 +15,7 @@ const AUTH_ALLOWED_ORIGINS = new Set([
   "https://mycode.mycode-web.workers.dev",
   "http://localhost:8765",
   "http://127.0.0.1:8765",
+  "http://0.0.0.0:8765",
   "http://localhost:8080",
   "http://127.0.0.1:8080",
 ]);

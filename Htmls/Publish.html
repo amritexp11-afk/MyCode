@@ -136,8 +136,9 @@
   <script>
     (() => {
       const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
-      const isLocalHost = ["localhost", "127.0.0.1"].includes(location.hostname);
-      const API_BASE = location.protocol === "file:" || isLocalHost ? WORKER_ORIGIN : location.origin;
+      const localHosts = ["localhost", "127.0.0.1", "0.0.0.0"];
+      const isLocalPythonServer = localHosts.includes(location.hostname) && location.port !== "8787";
+      const API_BASE = location.protocol === "file:" || isLocalPythonServer ? WORKER_ORIGIN : location.origin;
       const PROJECTS_KEY = "myscript2_3d_projects";
       const PUBLISHED_KEY = "myscript2_published_projects";
       const status = document.getElementById("status");

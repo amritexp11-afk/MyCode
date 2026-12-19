@@ -1,7 +1,9 @@
 (() => {
   const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
-  const localHosts = new Set(["localhost", "127.0.0.1"]);
-  const API_ORIGIN = location.protocol === "file:" || localHosts.has(location.hostname)
+  const localHosts = new Set(["localhost", "127.0.0.1", "0.0.0.0"]);
+  const localFileOrPythonServer = location.protocol === "file:"
+    || (localHosts.has(location.hostname) && location.port !== "8787");
+  const API_ORIGIN = localFileOrPythonServer
     ? WORKER_ORIGIN
     : location.origin;
 
