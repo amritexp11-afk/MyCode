@@ -3,8 +3,10 @@ const PUBLISHED_CATALOG_KEY = "published-catalog";
 const PRESENCE_TTL_MS = 45_000;
 const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
 const GAME_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
+const SERVER_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
 const AVATAR_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 const MAX_BODY_BYTES = 8192;
+const MAX_CHAT_HISTORY = 500;
 const MAX_PUBLISHED_GAME_BYTES = 512 * 1024;
 const MAX_PUBLISHED_GAMES = 500;
 const PUBLISHED_ID_PATTERN = /^[0-9a-f-]{36}$/i;
@@ -470,16 +472,53 @@ export class PresenceChat {
 
   async getMessages(url) {
     const game = url.searchParams.get("game") ?? "3d-world";
+    const scope = url.searchParams.get("scope") ?? "game";
+    const server = url.searchParams.get("server") ?? "main";
     const afterValue = url.searchParams.get("after") ?? "0";
-    if (!validGame(game) || !/^[+-]?\d+$/.test(afterValue)) {
+    const beforeValue = url.searchParams.get("before");
+    const limitValue = url.searchParams.get("limit") ?? String(MAX_CHAT_HISTORY);
+    const playerId = url.searchParams.get("playerId");
+    if (
+      !validGame(game)
+      || !["server", "game", "platform"].includes(scope)
+      || !SERVER_PATTERN.test(server)
+      || !/^[+-]?\d+$/.test(afterValue)
+      || (beforeValue !== null && !/^[+-]?\d+$/.test(beforeValue))
+      || !/^\d+$/.test(limitValue)
+      || (playerId !== null && !validPlayerId(playerId))
+    ) {
       return jsonResponse(400, { error: "Invalid chat query." });
     }
     const after = Number(afterValue);
-    if (!Number.isSafeInteger(after) || after < 0) {
+    const before = beforeValue === null ? null : Number(beforeValue);
+    const limit = Number(limitValue);
+    if (
+      !Number.isSafeInteger(after) || after < 0
+      || (before !== null && (!Number.isSafeInteger(before) || before < 1))
+      || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CHAT_HISTORY
+      || (before !== null && after !== 0)
+    ) {
       return jsonResponse(400, { error: "Invalid chat query." });
     }
     const state = (await this.ctx.storage.get(STATE_KEY)) || initialState();
-    const messages = state.messages.filter((message) => message.game === game && message.sequence > after);
+    const matchesScope = (message) => {
+      const messageScope = message.scope ?? "game";
+      if (messageScope !== scope) return false;
+      if (scope === "platform") return true;
+      if (message.game !== game) return false;
+      return scope !== "server" || (message.server ?? "main") === server;
+    };
+    let messages = state.messages.filter((message) => {
+      if (!matchesScope(message)) return false;
+      if (message.recipientId && message.recipientId !== playerId && message.playerId !== playerId) return false;
+      if (before !== null) return message.sequence < before;
+      return message.sequence > after;
+    });
+    if (before !== null || url.searchParams.get("latest") === "1") {
+      messages = messages.slice(-limit);
+    } else {
+      messages = messages.slice(0, limit);
+    }
     return jsonResponse(200, { messages });
   }
 
@@ -598,6 +637,10 @@ export class PresenceChat {
     }
     const game = payload.game;
     if (!validGame(game)) return jsonResponse(400, { error: "Invalid game id." });
+    const server = payload.server ?? "main";
+    if (typeof server !== "string" || !SERVER_PATTERN.test(server)) {
+      return jsonResponse(400, { error: "Invalid game server id." });
+    }
 
     let position;
     let avatar;
@@ -610,7 +653,7 @@ export class PresenceChat {
 
     await this.ctx.storage.transaction(async (storage) => {
       const state = (await storage.get(STATE_KEY)) || initialState();
-      const player = { id: playerId, name, game, position, avatar, lastSeen: Date.now() };
+      const player = { id: playerId, name, game, server, position, avatar, lastSeen: Date.now() };
       const index = state.players.findIndex((entry) => entry.id === playerId);
       if (index === -1) state.players.push(player);
       else state.players[index] = player;
@@ -636,25 +679,56 @@ export class PresenceChat {
     if (kind !== "chat" && kind !== "death") {
       return jsonResponse(400, { error: "Invalid chat message type." });
     }
+    const scope = payload.scope ?? "game";
+    const server = payload.server ?? "main";
+    const recipientId = payload.recipientId;
+    if (
+      !["server", "game", "platform"].includes(scope)
+      || typeof server !== "string" || !SERVER_PATTERN.test(server)
+      || (recipientId !== undefined && (!validPlayerId(recipientId) || recipientId === payload.id))
+    ) {
+      return jsonResponse(400, { error: "Invalid chat destination." });
+    }
 
-    const message = await this.ctx.storage.transaction(async (storage) => {
+    const result = await this.ctx.storage.transaction(async (storage) => {
       const state = (await storage.get(STATE_KEY)) || initialState();
+      let recipient = null;
+      if (recipientId) {
+        recipient = state.players.find((player) => (
+          player.id === recipientId
+          && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+          && (
+            scope === "platform"
+            || (player.game === payload.game && (scope !== "server" || (player.server ?? "main") === server))
+          )
+        ));
+        if (!recipient) return { error: "That player is no longer available in this chat." };
+      }
       const entry = {
         sequence: state.nextSequence,
         playerId: payload.id,
         name,
         game: payload.game,
+        scope,
+        server,
         text,
         kind,
         timestamp: Date.now() / 1000,
       };
+      if (recipient) {
+        entry.recipientId = recipient.id;
+        entry.recipientName = recipient.name;
+      }
       state.nextSequence += 1;
       state.messages.push(entry);
-      if (state.messages.length > 500) state.messages.splice(0, state.messages.length - 500);
+      if (state.messages.length > MAX_CHAT_HISTORY) {
+        state.messages.splice(0, state.messages.length - MAX_CHAT_HISTORY);
+      }
       await storage.put(STATE_KEY, state);
-      return entry;
+      return { message: entry };
     });
-    return jsonResponse(200, { message });
+    if (result.error) return jsonResponse(404, { error: result.error });
+    return jsonResponse(200, { message: result.message });
   }
 }
 
