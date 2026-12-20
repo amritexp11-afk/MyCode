@@ -11,8 +11,8 @@
     * { box-sizing: border-box; }
     html, body { min-width: 280px; min-height: 100%; margin: 0; }
     body {
-      color: #e2e8f0;
-      background: #0f172a;
+      color: #1e293b;
+      background: #f1f5f9;
       font-family: Arial, Helvetica, sans-serif;
       font-size: 13px;
     }
@@ -21,89 +21,231 @@
       min-height: 41px;
       align-items: center;
       justify-content: space-between;
-      padding: 6px 14px;
-      background: #1e293b;
+      padding: 3px 12px 3px 10px;
+      background: #34495e;
       gap: 10px;
-      border-bottom: 1px solid #334155;
     }
-    .nav-left { display: flex; align-items: center; gap: 12px; }
-    .nav-btn {
-      color: #93c5fd;
-      text-decoration: none;
-      font-weight: 700;
-    }
-    .balances { display: flex; gap: 10px; }
-    .pill {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 999px;
-      padding: 6px 12px;
-      font-weight: 700;
-    }
-    main { max-width: 900px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
-    .card {
-      background: #1e293b;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 18px;
-      display: grid;
+    .brand-balance {
+      display: flex;
+      min-height: 34px;
+      align-items: center;
       gap: 12px;
+      padding: 4px 12px;
+      border-radius: 9px;
+      color: #1f2937;
+      background: #f8fafc;
     }
-    h2 { margin: 0; font-size: 16px; }
-    .packs { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 12px; }
+    .brand {
+      color: #1f2937;
+      font-size: 14px;
+      font-weight: 700;
+      text-decoration: none;
+    }
+    .balances {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      color: #475569;
+      white-space: nowrap;
+    }
+    .balance {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-weight: 700;
+    }
+    .balance img {
+      display: block;
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      min-height: 29px;
+      padding: 5px 12px;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      color: #fff;
+      background: transparent;
+      text-decoration: none;
+      font: inherit;
+    }
+    .nav-btn:hover { background: #ffffff18; }
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 19px 20px 36px;
+      display: grid;
+      gap: 20px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 30px;
+      font-weight: 700;
+    }
+    .card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .packs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+    }
     .pack {
-      background: #0f172a;
-      border: 1px solid #334155;
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
       border-radius: 8px;
       padding: 14px;
       display: grid;
       gap: 8px;
     }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .pack strong {
+      font-size: 16px;
+      color: #0f172a;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
     input[type="number"] {
-      width: 210px;
+      width: 220px;
       height: 36px;
-      padding: 0 10px;
-      border: 1px solid #475569;
-      border-radius: 6px;
-      background: #0f172a;
-      color: #f8fafc;
+      padding: 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 5px;
+      background: #ffffff;
+      color: #0f172a;
       font: inherit;
     }
     button {
       height: 36px;
       padding: 0 14px;
       border: none;
-      border-radius: 6px;
+      border-radius: 5px;
       background: #15803d;
-      color: #fff;
+      color: #ffffff;
+      font: inherit;
       font-weight: 700;
       cursor: pointer;
     }
     button:hover { background: #166534; }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
-    button.convert { background: #2563eb; }
-    button.convert:hover { background: #1d4ed8; }
-    button.secondary { background: #0f172a; border: 1px solid #475569; }
-    button.secondary:hover { background: #1e293b; }
-    .muted { color: #94a3b8; font-size: 12px; }
-    .status { min-height: 1.2em; font-weight: 700; color: #4ade80; }
-    .status.error { color: #f87171; }
+    button.convert { background: #0084ff; }
+    button.convert:hover { background: #006ce6; }
+    button.secondary {
+      background: #ffffff;
+      color: #1e293b;
+      border: 1px solid #cbd5e1;
+    }
+    button.secondary:hover { background: #f1f5f9; }
+    .muted {
+      color: #64748b;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .status {
+      min-height: 1.2em;
+      font-weight: 700;
+      color: #15803d;
+    }
+    .status.error { color: #dc2626; }
+
+    body.theme-dark {
+      color: #e2e8f0;
+      background: #0f172a;
+    }
+    body.theme-dark .topbar {
+      background: #1e293b;
+    }
+    body.theme-dark .brand-balance {
+      color: #f8fafc;
+      background: #0f172a;
+    }
+    body.theme-dark .brand {
+      color: #f8fafc;
+    }
+    body.theme-dark .balances {
+      color: #cbd5e1;
+    }
+    body.theme-dark .card {
+      background: #1e293b;
+      border-color: #334155;
+      box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
+    }
+    body.theme-dark .pack {
+      background: #0f172a;
+      border-color: #334155;
+    }
+    body.theme-dark .pack strong {
+      color: #f8fafc;
+    }
+    body.theme-dark input[type="number"] {
+      background: #0f172a;
+      color: #f8fafc;
+      border-color: #475569;
+    }
+    body.theme-dark button.secondary {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-color: #475569;
+    }
+    body.theme-dark button.secondary:hover {
+      background: #334155;
+    }
+    body.theme-dark .muted {
+      color: #94a3b8;
+    }
+    body.theme-dark .status {
+      color: #4ade80;
+    }
+    body.theme-dark .status.error {
+      color: #f87171;
+    }
   </style>
 </head>
 <body>
   <header class="topbar">
-    <div class="nav-left">
-      <a class="nav-btn" id="home-link" href="./Home.html">← Back to Home</a>
-      <strong>Convert & Credits (Demo Mode)</strong>
+    <div class="brand-balance">
+      <a class="brand" href="Home.html">MyCode</a>
+      <div class="balances" aria-label="Player balances">
+        <span class="balance">
+          <img src="../assets/Icons/Credit.png" alt="Credits">
+          <span id="credits-value">0.00$ Credits</span>
+        </span>
+        <span class="balance">
+          <img src="../assets/Icons/Tix.png" alt="Tix">
+          <span id="tix-value">0.00 Tix</span>
+        </span>
+      </div>
     </div>
-    <div class="balances">
-      <div class="pill">Credits: <span id="credits-val">0.00</span></div>
-      <div class="pill">Tix: <span id="tix-val">0.00</span></div>
+    <div class="topbar-right">
+      <a class="nav-btn" id="home-link" href="Home.html">Back to Home</a>
     </div>
   </header>
 
   <main>
+    <h1>Credits & Tix Converter</h1>
+
     <section class="card">
       <h2>Free Demo Credits</h2>
       <div class="packs" id="packs"></div>
@@ -140,8 +282,8 @@
     function renderBalances(data) {
       serverCredits = Number.isFinite(Number(data.credits)) ? Number(data.credits) : 0;
       const tix = Number.isFinite(Number(data.tix)) ? Number(data.tix) : 0;
-      document.getElementById("credits-val").textContent = serverCredits.toFixed(2);
-      document.getElementById("tix-val").textContent = tix.toFixed(2);
+      document.getElementById("credits-value").textContent = `${serverCredits.toFixed(2)}$ Credits`;
+      document.getElementById("tix-value").textContent = `${tix.toFixed(2)} Tix`;
     }
 
     async function loadSessionAndBalances() {
@@ -154,7 +296,7 @@
       const me = await meRes.json();
       document.getElementById("account-label").textContent = `Account: ${me.user.username} (Demo: free server credits)`;
       const homeLink = document.getElementById("home-link");
-      homeLink.href = `./Home.html?username12=${encodeURIComponent(me.user.username)}`;
+      homeLink.href = `Home.html?username12=${encodeURIComponent(me.user.username)}`;
 
       const balRes = await fetch("/api/economy/balance", { credentials: "include", cache: "no-store" });
       if (balRes.ok) renderBalances(await balRes.json());
