@@ -241,7 +241,7 @@
 
     const params = new URLSearchParams(window.location.search);
     const username = (params.get('username12') || localStorage.getItem('mycode_username') || '').trim();
-    let allowDemoBuy = false;
+    let allowDemoBuy = true;
 
     if (username) {
       localStorage.setItem('mycode_username', username);
