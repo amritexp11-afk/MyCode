@@ -325,7 +325,6 @@ export class PresenceChat {
     if (path === "/api/economy/balance" && request.method === "GET") {
       return authJsonResponse(200, await readBalances(this.ctx.storage), request);
     }
-
     if (request.method !== "POST") {
       return authJsonResponse(405, { error: "Method not allowed." }, request);
     }
@@ -340,9 +339,7 @@ export class PresenceChat {
     if (path === "/api/economy/demo-buy") {
       const allowed = new Set([100, 500, 1500, 5000]);
       const add = Number(payload.credits);
-      if (!allowed.has(add)) {
-        return authJsonResponse(400, { error: "Invalid credit pack." }, request);
-      }
+      if (!allowed.has(add)) return authJsonResponse(400, { error: "Invalid credit pack." }, request);
       const updated = await this.ctx.storage.transaction(async (storage) => {
         const b = await readBalances(storage);
         b.credits = Math.round((b.credits + add) * 100) / 100;
@@ -638,7 +635,21 @@ export class PresenceChat {
     if (!PUBLISHED_ID_PATTERN.test(id)) return jsonResponse(400, { error: "Invalid game id." });
     const game = await this.ctx.storage.get(`published-game:${id}`);
     if (!game) return jsonResponse(404, { error: "Published game not found." });
-    return jsonResponse(200, { game });
+    const allowSourceView = Boolean(game.allowSourceView);
+    return jsonResponse(200, {
+      game: allowSourceView
+        ? game
+        : {
+            id: game.id,
+            name: game.name,
+            description: game.description,
+            author: game.author,
+            allowSourceView: false,
+            createdAt: game.createdAt,
+            updatedAt: game.updatedAt,
+            scene: null,
+          },
+    });
   }
 
   async publishGame(request, payload) {
@@ -668,6 +679,7 @@ export class PresenceChat {
     const sourceProjectId = typeof payload.sourceProjectId === "string"
       ? payload.sourceProjectId.slice(0, 80)
       : "";
+    const allowSourceView = Boolean(payload.allowSourceView);
     const id = crypto.randomUUID();
     const timestamp = new Date().toISOString();
     const game = {
@@ -676,6 +688,7 @@ export class PresenceChat {
       description,
       author,
       sourceProjectId,
+      allowSourceView,
       createdAt: timestamp,
       updatedAt: timestamp,
       scene: project.scene,
@@ -689,6 +702,7 @@ export class PresenceChat {
       name,
       description,
       author,
+      allowSourceView,
       createdAt: timestamp,
       updatedAt: timestamp,
     };
