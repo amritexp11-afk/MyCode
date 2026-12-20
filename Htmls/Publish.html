@@ -3,304 +3,321 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#34495e">
-  <title>MyCode — Community Game Runner</title>
-  <link rel="stylesheet" href="assets/Scripts/theme.css">
+  <meta name="theme-color" content="#07111d">
+  <title>Publish | MyCode</title>
   <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", sans-serif;
+      --page: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f3f4;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+      --accent: #1a73e8;
+      --shadow: 0 1px 3px #20212424;
+      background: var(--page);
+      color: var(--text);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17191c;
+      --surface: #202328;
+      --surface-alt: #292d33;
+      --text: #e8eaed;
+      --muted: #bdc1c6;
+      --border: #3c4043;
+      --accent: #8ab4f8;
+      --shadow: 0 1px 3px #0006;
+    }
     * { box-sizing: border-box; }
-    html, body { min-width: 280px; min-height: 100%; margin: 0; }
-    body {
-      color: #1e293b;
-      background: #f1f5f9;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
-    }
-    .topbar {
-      display: flex;
-      min-height: 41px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 12px;
-      background: #34495e;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-    .topbar-left, .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .brand {
-      color: #f8fafc;
-      font-size: 14px;
-      font-weight: 700;
-      text-decoration: none;
-      padding: 4px 8px;
-    }
-    .btn {
-      height: 30px;
-      padding: 0 12px;
-      border: 1px solid #cbd5e1;
-      border-radius: 5px;
-      background: #ffffff;
-      color: #0f172a;
-      font: inherit;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .btn:hover { background: #e2e8f0; }
-    .btn.primary { background: #0084ff; border-color: #0084ff; color: #fff; }
-    .btn.primary:hover { background: #006ce6; }
-    .btn.warn { background: #fef3c7; border-color: #f59e0b; color: #78350f; }
-    main {
-      max-width: 1160px;
-      margin: 0 auto;
-      padding: 18px 20px 36px;
-      display: grid;
-      gap: 14px;
-    }
-    .banner {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-left: 4px solid #0f766e;
-      border-radius: 8px;
-      padding: 12px 14px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-    }
-    .stage-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      min-height: 420px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .stage-wrap iframe {
-      width: 100%;
-      height: 100%;
-      border: 0;
-      display: block;
-      background: #0f172a;
-    }
-    .embed-box {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      padding: 14px;
-      display: grid;
-      gap: 8px;
-    }
-    code.snippet {
-      display: block;
-      padding: 10px 12px;
-      border-radius: 6px;
-      background: #0f172a;
-      color: #e2e8f0;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-      overflow-x: auto;
-      user-select: all;
-    }
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.65);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 2000;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      width: 100%;
-      max-width: 520px;
-      background: #ffffff;
-      color: #0f172a;
-      border: 1px solid #cbd5e1;
-      border-radius: 10px;
-      padding: 20px;
-      display: grid;
-      gap: 12px;
-      box-shadow: 0 20px 45px rgba(15, 23, 42, 0.3);
-    }
-    .modal h2 { margin: 0; font-size: 18px; }
-    .modal p { margin: 0; line-height: 1.5; color: #334155; }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
-    body.theme-dark { background: #0f172a; color: #e2e8f0; }
-    body.theme-dark .banner,
-    body.theme-dark .embed-box,
-    body.theme-dark .modal { background: #1e293b; border-color: #334155; color: #e2e8f0; }
-    body.theme-dark .modal p { color: #cbd5e1; }
+    body { min-height: 100vh; margin: 0; color: var(--text); background: var(--page); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 18px; padding: 16px clamp(18px, 5vw, 72px); border-bottom: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+    h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); }
+    header p { margin: 6px 0 0; color: var(--muted); }
+    nav { display: flex; flex-wrap: wrap; gap: 9px; }
+    a, button, input, textarea, select { font: inherit; }
+    .button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; padding: 9px 14px; border: 1px solid var(--border); border-radius: 20px; color: var(--text); background: var(--surface); text-decoration: none; cursor: pointer; }
+    .button:hover { background: var(--surface-alt); }
+    .button.primary { border-color: var(--accent); color: #fff; background: #1a73e8; }
+    :root[data-theme="dark"] .button.primary { color: #17191c; background: var(--accent); }
+    button:disabled { cursor: wait; opacity: .65; }
+    main { width: min(1050px, 92vw); margin: 36px auto; }
+    .panel { margin-bottom: 28px; padding: clamp(18px, 4vw, 28px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+    .panel h2 { margin: 0 0 8px; }
+    .muted, #status { color: var(--muted); }
+    #status { min-height: 1.5em; }
+    form { display: grid; gap: 14px; max-width: 720px; margin-top: 20px; }
+    label { display: grid; gap: 6px; font-weight: 600; }
+    input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-alt); }
+    textarea { min-height: 110px; resize: vertical; }
+    .form-actions, .share-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+    .share-row input { flex: 1 1 320px; }
+    .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; margin-top: 16px; }
+    .game-card { display: flex; min-height: 175px; flex-direction: column; padding: 17px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+    .game-card h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+    .game-card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .game-card .button { margin-top: auto; }
+    .notice { margin-top: 18px; color: #f5d994; font-size: 13px; line-height: 1.55; }
+    :root:not([data-theme="dark"]) .notice { color: #8a5700; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+    [hidden] { display: none !important; }
+    @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
   </style>
+  <link rel="stylesheet" href="assets/Scripts/theme.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <a class="brand" href="Home.html">MyCode</a>
-      <strong id="game-title" style="color:#f8fafc;">Community Game</strong>
+  <header>
+    <div>
+      <h1>Publish a game</h1>
+      <p>Share a copy of a project from your 3D Studio workspace.</p>
     </div>
-    <div class="topbar-right">
-      <button id="fullscreen-btn" class="btn primary" type="button">Fullscreen</button>
-      <button id="open-tab-btn" class="btn warn" type="button">Open in New Tab</button>
-      <a class="btn" href="Home.html">Back to Home</a>
-    </div>
+    <nav aria-label="Publishing navigation">
+      <a class="button" href="Home.html">Home</a>
+      <a class="button" href="Workspace.html">Workspace</a>
+      <a class="button" href="More.html">Settings</a>
+    </nav>
   </header>
-
   <main>
-    <div class="banner">
-      <div>
-        <strong>Sandboxed Account Isolation:</strong>
-        Running inside an isolated <code><iframe></code>. Account cookies/storage are blocked.
+    <p id="status" role="status" aria-live="polite"></p>
+    <section id="publish-section" class="panel" hidden>
+      <h2 id="project-title">Project</h2>
+      <p class="muted">Publishing uploads a copy. Later edits to your browser project will not change this published version.</p>
+      <form id="publish-form">
+        <label>
+          Game title
+          <input id="game-name" maxlength="60" required>
+        </label>
+        <label>
+          Description
+          <textarea id="game-description" maxlength="500" placeholder="Tell people what your game is about"></textarea>
+        </label>
+        <label>
+          Creator name
+          <input id="creator-name" maxlength="40" readonly>
+        </label>
+        <div class="form-actions">
+          <button class="button primary" id="publish-button" type="submit">Publish game</button>
+          <a class="button" href="Workspace.html">Cancel</a>
+        </div>
+      </form>
+      <div id="share-result" hidden>
+        <p>Your game is published. Share this link:</p>
+        <div class="share-row">
+          <input id="share-link" readonly aria-label="Published game link">
+          <button class="button" id="copy-link" type="button">Copy link</button>
+          <a class="button" id="view-game" href="#">View game</a>
+        </div>
       </div>
-      <span id="game-meta" style="color:#64748b;"></span>
-    </div>
+    </section>
 
-    <div id="stage-wrap" class="stage-wrap">
-      <iframe
-        id="game-frame"
-        title="Community Game Player"
-        sandbox="allow-scripts allow-pointer-lock allow-forms"
-        allow="fullscreen"
-        allowfullscreen
-        referrerpolicy="no-referrer"
-      ></iframe>
-    </div>
+    <section id="game-section" class="panel" hidden>
+      <h2 id="public-game-title">Published game</h2>
+      <p id="public-game-description" class="muted"></p>
+      <p id="public-game-author" class="muted"></p>
+      <button class="button primary" id="import-game" type="button">Open project in Studio</button>
+      <p class="notice">This imports a copy into your browser. Review the creator's scripts before pressing Play in Studio.</p>
+    </section>
 
-    <section class="embed-box">
-      <strong>Recommended Embed Code</strong>
-      <div style="color:#64748b;">
-        We recommend running community games inside the MyCode game player or embedding the standalone URL:
-      </div>
-      <code id="embed-snippet" class="snippet"></code>
+    <section class="panel" aria-labelledby="catalog-title">
+      <h2 id="catalog-title">Community games</h2>
+      <p class="muted">Published projects shared by MyCode creators.</p>
+      <div id="public-games" class="games" aria-live="polite"></div>
     </section>
   </main>
-
-  <div id="tab-warning-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="warn-title">
-    <div class="modal">
-      <h2 id="warn-title">Account Access Warning</h2>
-      <p>
-        Opening this community game in a separate browser tab exits the sandboxed iframe.
-        If hosted on an account-aware origin or given permissions, scripts <strong>can take information from your account</strong>.
-      </p>
-      <p>We recommend running it in the <strong>MyCode game player</strong> or using:</p>
-      <code id="modal-embed-snippet" class="snippet"></code>
-      <div class="modal-actions">
-        <button id="cancel-tab-btn" class="btn" type="button">Stay in MyCode Player</button>
-        <button id="confirm-tab-btn" class="btn warn" type="button">Open Anyway</button>
-      </div>
-    </div>
-  </div>
-
-  <script>
-    const SANDBOX_ORIGIN = window.location.origin;
-    const API_BASE = "https://mycode.mycode-web.workers.dev";
-    const params = new URLSearchParams(window.location.search);
-    const gameId = params.get("game") || "";
-
-    const frame = document.getElementById("game-frame");
-    const stageWrap = document.getElementById("stage-wrap");
-    const titleEl = document.getElementById("game-title");
-    const metaEl = document.getElementById("game-meta");
-    const snippetEl = document.getElementById("embed-snippet");
-    const modalSnippetEl = document.getElementById("modal-embed-snippet");
-    const modal = document.getElementById("tab-warning-modal");
-
-    const standaloneUrl = `${SANDBOX_ORIGIN}/Publish.html?game=${encodeURIComponent(gameId)}`;
-    snippetEl.textContent = `<iframe src="${standaloneUrl}" allow="fullscreen" sandbox="allow-scripts allow-pointer-lock allow-forms"></iframe>`;
-    modalSnippetEl.textContent = `<iframe src="${standaloneUrl}" allow="fullscreen"></iframe>`;
-
-    function buildSrcDoc(game) {
-      const canViewSource = Boolean(game.allowSourceView && game.scene);
-      const safeMeta = JSON.stringify({
-        name: game.name || "Untitled Game",
-        description: game.description || "",
-        author: game.author || "creator",
-        allowSourceView: canViewSource,
-      }).replace(/</g, "\\u003c");
-
-      const sourceInjection = canViewSource
-        ? `<details open style="margin-top:16px;">
-             <summary style="cursor:pointer;font-weight:700;">Community Game Source Code</summary>
-             <pre id="mycode-source"></pre>
-           </details>
-           <script>
-             window.__MYCODE_GAME_SOURCE__ = ${JSON.stringify(game.scene).replace(/</g, "\\u003c")};
-             document.getElementById("mycode-source").textContent = JSON.stringify(window.__MYCODE_GAME_SOURCE__, null, 2);
-           <\/script>`
-        : `<p style="color:#94a3b8;margin-top:16px;">Source code is hidden by the creator.</p>`;
-
-      return `<!doctype html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <style>
-    html, body { margin: 0; min-height: 100%; background: #0f172a; color: #e2e8f0; font-family: Arial, sans-serif; }
-    .wrap { padding: 20px; max-width: 900px; margin: 0 auto; }
-    pre { background: #1e293b; padding: 12px; border-radius: 8px; overflow: auto; font-size: 12px; }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <h2 id="name"></h2>
-    <div id="author" style="color:#94a3b8;font-size:12px;margin-bottom:8px;"></div>
-    <p id="desc"></p>
-    <div id="runtime-stage">Runtime ready (sandboxed iframe).</div>
-    ${sourceInjection}
-  </div>
-  <script>
-    const meta = ${safeMeta};
-    document.getElementById("name").textContent = meta.name;
-    document.getElementById("author").textContent = "by " + meta.author;
-    document.getElementById("desc").textContent = meta.description;
-  <\/script>
-</body>
-</html>`;
-    }
-
-    async function loadGame() {
-      if (!gameId) {
-        titleEl.textContent = "Missing game ID";
-        return;
-      }
-      try {
-        const res = await fetch(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`, { cache: "no-store" });
-        const data = await res.json();
-        if (!res.ok || !data.game) throw new Error(data.error || "Game not found.");
-        titleEl.textContent = data.game.name || "Community Game";
-        metaEl.textContent = `by ${data.game.author || "creator"} · ${data.game.allowSourceView ? "Source visible" : "Source hidden"}`;
-        frame.srcdoc = buildSrcDoc(data.game);
-      } catch (err) {
-        titleEl.textContent = "Could not load game";
-        metaEl.textContent = err.message;
-      }
-    }
-
-    document.getElementById("fullscreen-btn").addEventListener("click", async () => {
-      const target = stageWrap.requestFullscreen ? stageWrap : frame;
-      if (target.requestFullscreen) await target.requestFullscreen().catch(() => {});
-    });
-
-    document.getElementById("open-tab-btn").addEventListener("click", () => modal.classList.add("open"));
-    document.getElementById("cancel-tab-btn").addEventListener("click", () => modal.classList.remove("open"));
-    document.getElementById("confirm-tab-btn").addEventListener("click", () => {
-      modal.classList.remove("open");
-      window.open(standaloneUrl, "_blank", "noopener,noreferrer");
-    });
-
-    loadGame();
-  </script>
   <script src="assets/Scripts/theme.js"></script>
+  <script src="assets/Scripts/User.js"></script>
+  <script>
+    (() => {
+      const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
+      const localHosts = ["localhost", "127.0.0.1", "0.0.0.0"];
+      const isLocalPythonServer = localHosts.includes(location.hostname) && location.port !== "8787";
+      const API_BASE = location.protocol === "file:" || isLocalPythonServer ? WORKER_ORIGIN : location.origin;
+      const PROJECTS_KEY = "myscript2_3d_projects";
+      const PUBLISHED_KEY = "myscript2_published_projects";
+      const status = document.getElementById("status");
+      const projectId = new URLSearchParams(location.search).get("project");
+      const gameId = new URLSearchParams(location.search).get("game");
+      let localProject = null;
+      let publishedGame = null;
+
+      async function request(url, options) {
+        const response = await fetch(url, { cache: "no-store", credentials: "include", ...options });
+        let data;
+        try {
+          data = await response.json();
+        } catch (error) {
+          if (response.ok) throw new Error(`The server returned invalid JSON: ${error.message}`);
+          data = {};
+        }
+        if (!response.ok) {
+          const error = new Error(data.error || `Request failed (${response.status}).`);
+          error.status = response.status;
+          throw error;
+        }
+        return data;
+      }
+
+      function readProjects() {
+        const projects = JSON.parse(localStorage.getItem(PROJECTS_KEY) || "[]");
+        if (!Array.isArray(projects)) throw new Error("Saved projects data is invalid.");
+        return projects;
+      }
+
+      function makeCard(game) {
+        const card = document.createElement("article");
+        card.className = "game-card";
+        const title = document.createElement("h3");
+        title.textContent = game.name || "Untitled game";
+        const description = document.createElement("p");
+        description.textContent = game.description || `By ${game.author || "MyCode creator"}`;
+        const link = document.createElement("a");
+        link.className = "button primary";
+        link.href = `Publish.html?game=${encodeURIComponent(game.id)}`;
+        link.textContent = "View project";
+        card.append(title, description, link);
+        return card;
+      }
+
+      async function renderCatalog() {
+        const container = document.getElementById("public-games");
+        try {
+          const data = await request(`${API_BASE}/api/published-games`);
+          container.replaceChildren();
+          if (!Array.isArray(data.games) || !data.games.length) {
+            const empty = document.createElement("p");
+            empty.className = "muted";
+            empty.textContent = "No games have been published yet.";
+            container.appendChild(empty);
+            return;
+          }
+          data.games.forEach((game) => container.appendChild(makeCard(game)));
+        } catch (error) {
+          container.textContent = `Could not load published games: ${error.message}`;
+        }
+      }
+
+      async function showLocalProject(user) {
+        document.getElementById("publish-section").hidden = false;
+        try {
+          localProject = readProjects().find((project) => project.id === projectId);
+          if (!localProject || !localProject.scene || localProject.scene.version !== 1) {
+            throw new Error("That saved project could not be found. Open Workspace and choose a saved project.");
+          }
+          document.getElementById("project-title").textContent = `Publishing: ${localProject.name || "Untitled project"}`;
+          document.getElementById("game-name").value = localProject.name || "";
+          document.getElementById("creator-name").value = user.username;
+        } catch (error) {
+          status.textContent = error.message;
+          document.getElementById("publish-form").hidden = true;
+        }
+      }
+
+      async function showPublishedGame() {
+        const data = await request(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`);
+        publishedGame = data.game;
+        document.getElementById("game-section").hidden = false;
+        document.getElementById("public-game-title").textContent = publishedGame.name;
+        document.getElementById("public-game-description").textContent = publishedGame.description || "No description provided.";
+        document.getElementById("public-game-author").textContent = `Created by ${publishedGame.author || "MyCode creator"}`;
+      }
+
+      document.getElementById("publish-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        if (!localProject) return;
+        const button = document.getElementById("publish-button");
+        button.disabled = true;
+        status.textContent = "Publishing…";
+        try {
+          const data = await request(`${API_BASE}/api/published-games`, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: JSON.stringify({
+              name: document.getElementById("game-name").value.trim(),
+              description: document.getElementById("game-description").value.trim(),
+              author: document.getElementById("creator-name").value.trim(),
+              sourceProjectId: localProject.id,
+              project: localProject,
+            }),
+          });
+          const shareUrl = new URL(`Publish.html?game=${encodeURIComponent(data.game.id)}`, location.href).href;
+          document.getElementById("share-link").value = shareUrl;
+          document.getElementById("view-game").href = shareUrl;
+          document.getElementById("share-result").hidden = false;
+          status.textContent = "Your project has been published.";
+          try {
+            const map = JSON.parse(localStorage.getItem(PUBLISHED_KEY) || "{}");
+            map[localProject.id] = data.game.id;
+            localStorage.setItem(PUBLISHED_KEY, JSON.stringify(map));
+          } catch (error) {
+            status.textContent += ` Share link is ready, but local publish history could not be saved: ${error.message}`;
+          }
+          await renderCatalog();
+        } catch (error) {
+          if (error.status === 401) {
+            await window.User.CheckUser();
+            return;
+          }
+          status.textContent = `Could not publish game: ${error.message}`;
+        } finally {
+          button.disabled = false;
+        }
+      });
+
+      document.getElementById("copy-link").addEventListener("click", async () => {
+        const input = document.getElementById("share-link");
+        try {
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = "Share link copied.";
+        } catch (error) {
+          input.select();
+          status.textContent = `Could not copy automatically: ${error.message}. Select and copy the link.`;
+        }
+      });
+
+      document.getElementById("import-game").addEventListener("click", async () => {
+        if (!publishedGame) return;
+        status.textContent = "Loading project into Studio…";
+        try {
+          const projectId = `published-${publishedGame.id}`;
+          const projects = readProjects();
+          const imported = {
+            id: projectId,
+            name: publishedGame.name,
+            updatedAt: new Date().toISOString(),
+            scene: publishedGame.scene,
+          };
+          const index = projects.findIndex((project) => project.id === projectId);
+          if (index === -1) projects.push(imported);
+          else projects[index] = imported;
+          localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
+          location.href = `3DGame-Maker.html?project=${encodeURIComponent(projectId)}`;
+        } catch (error) {
+          status.textContent = `Could not import project: ${error.message}`;
+        }
+      });
+
+      (async () => {
+        if (projectId) {
+          try {
+            const user = await window.User.CheckUser();
+            if (!user) return;
+            await showLocalProject(user);
+          } catch (error) {
+            status.textContent = `Could not verify sign-in: ${error.message}`;
+          }
+        }
+        if (gameId) {
+          try {
+            await showPublishedGame();
+          } catch (error) {
+            status.textContent = `Could not load published game: ${error.message}`;
+          }
+        }
+        await renderCatalog();
+      })();
+    })();
+  </script>
 </body>
 </html>
