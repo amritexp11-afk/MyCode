@@ -790,6 +790,57 @@
             background: #2b2c2f;
             border-top: 1px solid #414246;
         }
+        #game-html-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 13000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            background: rgba(0, 0, 0, .72);
+        }
+        #game-html-modal.open { display: flex; }
+        .game-html-window {
+            display: flex;
+            flex-direction: column;
+            width: min(920px, 96vw);
+            height: min(76vh, 680px);
+            overflow: hidden;
+            background: #252629;
+            border: 1px solid #494a4e;
+            border-radius: 6px;
+            box-shadow: 0 18px 60px #0009;
+        }
+        .game-html-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: #2b2c2f;
+            border-bottom: 1px solid #414246;
+        }
+        #game-html-output {
+            flex: 1;
+            width: 100%;
+            background: #141619;
+            color: #e2e8f0;
+            border: 0;
+            padding: 12px;
+            font: 12px/1.5 Consolas, monospace;
+            resize: none;
+            outline: none;
+            user-select: text;
+        }
+        .game-html-footer {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            padding: 10px 14px;
+            background: #2b2c2f;
+            border-top: 1px solid #414246;
+        }
         #players-toolbar-slot { display: flex; align-items: center; }
         #players-toolbar-slot #myscript2-presence {
             position: relative !important;
@@ -1037,6 +1088,23 @@
         <span id="player-coordinate-log">Position: X: 0, Y: 0, Z: 0</span>
     </footer>
 
+    <div id="game-html-modal" role="dialog" aria-modal="true" aria-labelledby="game-html-modal-title">
+        <section class="game-html-window">
+            <header class="game-html-header">
+                <strong id="game-html-modal-title" style="color:#f3f4f6;font-size:13px;">Game HTML · Copy, Download, Send to Workspace, or Publish</strong>
+                <button class="studio-btn" onclick="closeGameHtmlModal()">✕ Close</button>
+            </header>
+            <textarea id="game-html-output" spellcheck="false" aria-label="Generated game HTML"></textarea>
+            <div class="game-html-footer">
+                <button class="studio-btn" onclick="copyGameHtmlFromModal()">📋 Copy HTML</button>
+                <button class="studio-btn" onclick="downloadGameHtmlFromModal()">⬇ Download .html</button>
+                <button class="studio-btn" onclick="sendGameHtmlToWorkspace()">📂 Send to Workspace</button>
+                <button class="studio-btn" onclick="publishGameHtml()">🚀 Publish Game</button>
+                <span id="game-html-status" style="margin-left:auto;font-size:11px;color:#aeb1b6;">Ready</span>
+            </div>
+        </section>
+    </div>
+
     <div id="avatar-editor" role="dialog" aria-modal="true" aria-labelledby="avatar-editor-title">
         <section class="avatar-window">
             <header class="avatar-titlebar">
@@ -1229,6 +1297,7 @@
         itemsInScene['Workspace'] = { parent: 'dataModel', name: 'Workspace', type: 'Folder', children: {}, properties: { Fog: 0, Lighting: { Brightness: 1, position: { X: 0, Y: 0, Z: 0 }, direction: { X: 0, Y: -1, Z: 0 } } } };
         const items = itemsInScene['Workspace']['children'] = {};
         const PROJECTS_STORAGE_KEY = 'myscript2_3d_projects';
+        const WORKSPACE_GAMES_STORAGE_KEY = 'mycode_workspace_games';
         const projectId = new URLSearchParams(location.search).get('project') || 'default';
         let projectName = 'Untitled project';
         let autoSaveTimer = null;
@@ -1477,8 +1546,46 @@
 </html>`;
         }
 
-        function exportGameAsHtml(options = {}) {
+        function setGameHtmlStatus(msg, isError = false) {
+            const el = document.getElementById('game-html-status');
+            if (el) {
+                el.textContent = msg;
+                el.style.color = isError ? '#ff7a7a' : '#8bd5a5';
+            }
+            showToast(msg, isError ? 4000 : 2500);
+        }
+
+        function openGameHtmlModal(options = {}) {
             const html = buildGameHtml(options);
+            const output = document.getElementById('game-html-output');
+            const modal = document.getElementById('game-html-modal');
+            if (output) output.value = html;
+            if (modal) modal.classList.add('open');
+            setGameHtmlStatus('HTML loaded (no auto-download).');
+            return html;
+        }
+
+        function closeGameHtmlModal() {
+            const modal = document.getElementById('game-html-modal');
+            if (modal) modal.classList.remove('open');
+        }
+
+        async function copyGameHtmlFromModal() {
+            const output = document.getElementById('game-html-output');
+            if (!output) return;
+            output.focus();
+            output.select();
+            try {
+                await navigator.clipboard.writeText(output.value);
+            } catch (_) {
+                document.execCommand('copy');
+            }
+            setGameHtmlStatus('Copied game HTML to clipboard.');
+        }
+
+        function downloadGameHtmlFromModal() {
+            const output = document.getElementById('game-html-output');
+            const html = output ? output.value : buildGameHtml();
             const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1486,10 +1593,80 @@
             a.download = `${(projectName || 'mycode-game').toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.html`;
             a.click();
             setTimeout(() => URL.revokeObjectURL(url), 1000);
-            showToast('Exported game HTML');
-            return html;
+            setGameHtmlStatus('Downloaded .html file.');
         }
+
+        function sendGameHtmlToWorkspace() {
+            const output = document.getElementById('game-html-output');
+            const gameHtml = output ? output.value : buildGameHtml();
+            const channel = mycodeNet.channelFor(projectId);
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem(WORKSPACE_GAMES_STORAGE_KEY) || '[]'); } catch (_) { list = []; }
+            const entry = {
+                id: projectId,
+                name: projectName,
+                channel,
+                gameHtml,
+                updatedAt: new Date().toISOString()
+            };
+            const idx = list.findIndex(item => item.id === projectId);
+            if (idx >= 0) list[idx] = entry; else list.push(entry);
+            localStorage.setItem(WORKSPACE_GAMES_STORAGE_KEY, JSON.stringify(list));
+
+            try {
+                const projects = readProjects();
+                const proj = projects.find(p => p.id === projectId);
+                if (proj) {
+                    proj.gameHtml = gameHtml;
+                    proj.channel = channel;
+                    proj.updatedAt = entry.updatedAt;
+                    localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+                }
+            } catch (_) {}
+
+            window.dispatchEvent(new CustomEvent('mycode:workspaceGameSent', { detail: entry }));
+            setGameHtmlStatus(`Sent to Workspace (${channel}).`);
+            return entry;
+        }
+
+        async function publishGameHtml() {
+            const output = document.getElementById('game-html-output');
+            const gameHtml = output ? output.value : buildGameHtml();
+            const channel = mycodeNet.channelFor(projectId);
+            const endpoint = `${MYCODE_ORIGIN}/api/${channel}/publish`;
+            setGameHtmlStatus(`Publishing to ${channel}...`);
+            try {
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source: 'mycode',
+                        channel,
+                        projectId,
+                        name: projectName,
+                        allowSourceView: true,
+                        scene: serializeProject(),
+                        gameHtml
+                    })
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                sendGameHtmlToWorkspace();
+                setGameHtmlStatus(`Published to ${channel} and synced to Workspace.`);
+            } catch (err) {
+                sendGameHtmlToWorkspace();
+                setGameHtmlStatus(`Publish offline (${err.message}); saved to Workspace.`, true);
+            }
+        }
+
+        // Non-destructive alias so callers never trigger an automatic download
+        const exportGameAsHtml = openGameHtmlModal;
         window.buildGameHtml = buildGameHtml;
+        window.openGameHtmlModal = openGameHtmlModal;
+        window.closeGameHtmlModal = closeGameHtmlModal;
+        window.copyGameHtmlFromModal = copyGameHtmlFromModal;
+        window.downloadGameHtmlFromModal = downloadGameHtmlFromModal;
+        window.sendGameHtmlToWorkspace = sendGameHtmlToWorkspace;
+        window.publishGameHtml = publishGameHtml;
         window.exportGameAsHtml = exportGameAsHtml;
 
         function saveProject(showStatus = false) {
@@ -1736,6 +1913,9 @@
             deleteSelected,
             duplicateSelected,
             buildGameHtml,
+            openGameHtmlModal,
+            sendGameHtmlToWorkspace,
+            publishGameHtml,
             exportGameAsHtml,
             mycodeNet
         };
@@ -2964,6 +3144,7 @@
             document.querySelectorAll('#explorer-tree .explorer-item').forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(query); });
         });
         document.getElementById('avatar-editor').addEventListener('click', event => { if (event.target.id === 'avatar-editor') closeAvatarEditor(); });
+        document.getElementById('game-html-modal').addEventListener('click', event => { if (event.target.id === 'game-html-modal') closeGameHtmlModal(); });
         document.getElementById('avatar-animation-code').addEventListener('input', event => {
             try {
                 const source = event.target.value.trim();
@@ -2976,6 +3157,7 @@
             scheduleAutoSave();
         });
         document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && document.getElementById('game-html-modal').classList.contains('open')) closeGameHtmlModal();
             if (event.key === 'Escape' && document.getElementById('avatar-editor').classList.contains('open')) closeAvatarEditor();
         });
         document.getElementById('console-input').addEventListener('keydown', (event) => {
@@ -3036,19 +3218,19 @@
             scheduleAutoSave();
         });
         window.addEventListener('beforeunload', () => saveProject());
-</script>
-<script>
-    const autoUpdateForTesting = false;
-    if (autoUpdateForTesting) {
-        setInterval(() => window.location.reload(), 1000);
-    }
-</script>
-<script src="../assets/Scripts/player-presence.js" data-game="3d-maker"></script>
-<script>
-    const playersWidget = document.getElementById('myscript2-presence');
-    const playersToolbarSlot = document.getElementById('players-toolbar-slot');
-    if (playersWidget && playersToolbarSlot) playersToolbarSlot.appendChild(playersWidget);
-</script>
-<script src="assets/Scripts/theme.js"></script>
+    </script>
+    <script>
+        const autoUpdateForTesting = false;
+        if (autoUpdateForTesting) {
+            setInterval(() => window.location.reload(), 1000);
+        }
+    </script>
+    <script src="../assets/Scripts/player-presence.js" data-game="3d-maker"></script>
+    <script>
+        const playersWidget = document.getElementById('myscript2-presence');
+        const playersToolbarSlot = document.getElementById('players-toolbar-slot');
+        if (playersWidget && playersToolbarSlot) playersToolbarSlot.appendChild(playersWidget);
+    </script>
+    <script src="assets/Scripts/theme.js"></script>
 </body>
 </html>
