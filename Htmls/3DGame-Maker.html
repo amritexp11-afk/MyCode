@@ -1571,17 +1571,32 @@
         }
 
         async function copyGameHtmlFromModal() {
-            const output = document.getElementById('game-html-output');
-            if (!output) return;
-            output.focus();
-            output.select();
-            try {
-                await navigator.clipboard.writeText(output.value);
-            } catch (_) {
-                document.execCommand('copy');
-            }
-            setGameHtmlStatus('Copied game HTML to clipboard.');
+    const output = document.getElementById('game-html-output');
+    if (!output) return;
+    let text = output.value || '';
+    if (!text.includes('<!DOCTYPE html>') || text.includes('Source code hidden by creator')) {
+        text = buildGameHtml();
+        output.value = text;
+    }
+    output.focus();
+    output.select();
+    let copied = false;
+    try {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            copied = true;
         }
+    } catch (_) {}
+    if (!copied) {
+        try {
+            copied = document.execCommand('copy');
+        } catch (_) {}
+    }
+    setGameHtmlStatus(
+        copied ? `Copied ${text.length.toLocaleString()} chars of game HTML.` : 'Select the box and press Ctrl+C.',
+        !copied
+    );
+}
 
         function downloadGameHtmlFromModal() {
             const output = document.getElementById('game-html-output');
