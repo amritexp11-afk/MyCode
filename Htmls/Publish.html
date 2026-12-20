@@ -50,6 +50,8 @@
     #status { min-height: 1.5em; }
     form { display: grid; gap: 14px; max-width: 720px; margin-top: 20px; }
     label { display: grid; gap: 6px; font-weight: 600; }
+    label.checkbox-row { display: flex; align-items: center; gap: 10px; font-weight: 600; cursor: pointer; }
+    input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
     input, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); background: var(--surface-alt); }
     textarea { min-height: 110px; resize: vertical; }
     .form-actions, .share-row { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
@@ -59,9 +61,6 @@
     .game-card h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
     .game-card p { margin: 0 0 14px; color: var(--muted); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
     .game-card .button { margin-top: auto; }
-    .notice { margin-top: 18px; color: #f5d994; font-size: 13px; line-height: 1.55; }
-    :root:not([data-theme="dark"]) .notice { color: #8a5700; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
     [hidden] { display: none !important; }
     @media (max-width: 560px) { header { align-items: flex-start; flex-direction: column; } }
   </style>
@@ -97,6 +96,10 @@
           Creator name
           <input id="creator-name" maxlength="40" readonly>
         </label>
+        <label class="checkbox-row">
+          <input id="allow-source-view" type="checkbox" checked>
+          <span>Allow players to view the community game source code</span>
+        </label>
         <div class="form-actions">
           <button class="button primary" id="publish-button" type="submit">Publish game</button>
           <a class="button" href="Workspace.html">Cancel</a>
@@ -107,17 +110,9 @@
         <div class="share-row">
           <input id="share-link" readonly aria-label="Published game link">
           <button class="button" id="copy-link" type="button">Copy link</button>
-          <a class="button" id="view-game" href="#">View game</a>
+          <a class="button primary" id="view-game" href="#">Play game</a>
         </div>
       </div>
-    </section>
-
-    <section id="game-section" class="panel" hidden>
-      <h2 id="public-game-title">Published game</h2>
-      <p id="public-game-description" class="muted"></p>
-      <p id="public-game-author" class="muted"></p>
-      <button class="button primary" id="import-game" type="button">Open project in Studio</button>
-      <p class="notice">This imports a copy into your browser. Review the creator's scripts before pressing Play in Studio.</p>
     </section>
 
     <section class="panel" aria-labelledby="catalog-title">
@@ -137,10 +132,15 @@
       const PROJECTS_KEY = "myscript2_3d_projects";
       const PUBLISHED_KEY = "myscript2_published_projects";
       const status = document.getElementById("status");
-      const projectId = new URLSearchParams(location.search).get("project");
-      const gameId = new URLSearchParams(location.search).get("game");
+      const params = new URLSearchParams(location.search);
+      const projectId = params.get("project");
+      const gameId = params.get("game");
       let localProject = null;
-      let publishedGame = null;
+
+      if (!projectId && gameId) {
+        location.replace(`Game.html?game=${encodeURIComponent(gameId)}`);
+        return;
+      }
 
       async function request(url, options) {
         const response = await fetch(url, { cache: "no-store", credentials: "include", ...options });
@@ -174,8 +174,8 @@
         description.textContent = game.description || `By ${game.author || "MyCode creator"}`;
         const link = document.createElement("a");
         link.className = "button primary";
-        link.href = `Publish.html?game=${encodeURIComponent(game.id)}`;
-        link.textContent = "View project";
+        link.href = `Game.html?game=${encodeURIComponent(game.id)}`;
+        link.textContent = "Play game";
         card.append(title, description, link);
         return card;
       }
@@ -214,19 +214,11 @@
         }
       }
 
-      async function showPublishedGame() {
-        const data = await request(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`);
-        publishedGame = data.game;
-        document.getElementById("game-section").hidden = false;
-        document.getElementById("public-game-title").textContent = publishedGame.name;
-        document.getElementById("public-game-description").textContent = publishedGame.description || "No description provided.";
-        document.getElementById("public-game-author").textContent = `Created by ${publishedGame.author || "MyCode creator"}`;
-      }
-
       document.getElementById("publish-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         if (!localProject) return;
         const button = document.getElementById("publish-button");
+        const allowSourceView = Boolean(document.getElementById("allow-source-view").checked);
         button.disabled = true;
         status.textContent = "Publishing…";
         try {
@@ -237,11 +229,12 @@
               name: document.getElementById("game-name").value.trim(),
               description: document.getElementById("game-description").value.trim(),
               author: document.getElementById("creator-name").value.trim(),
+              allowSourceView,
               sourceProjectId: localProject.id,
               project: localProject,
             }),
           });
-          const shareUrl = new URL(`Publish.html?game=${encodeURIComponent(data.game.id)}`, location.href).href;
+          const shareUrl = new URL(`Game.html?game=${encodeURIComponent(data.game.id)}`, location.href).href;
           document.getElementById("share-link").value = shareUrl;
           document.getElementById("view-game").href = shareUrl;
           document.getElementById("share-result").hidden = false;
@@ -276,28 +269,6 @@
         }
       });
 
-      document.getElementById("import-game").addEventListener("click", async () => {
-        if (!publishedGame) return;
-        status.textContent = "Loading project into Studio…";
-        try {
-          const projectId = `published-${publishedGame.id}`;
-          const projects = readProjects();
-          const imported = {
-            id: projectId,
-            name: publishedGame.name,
-            updatedAt: new Date().toISOString(),
-            scene: publishedGame.scene,
-          };
-          const index = projects.findIndex((project) => project.id === projectId);
-          if (index === -1) projects.push(imported);
-          else projects[index] = imported;
-          localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects));
-          location.href = `3DGame-Maker.html?project=${encodeURIComponent(projectId)}`;
-        } catch (error) {
-          status.textContent = `Could not import project: ${error.message}`;
-        }
-      });
-
       (async () => {
         if (projectId) {
           try {
@@ -306,13 +277,6 @@
             await showLocalProject(user);
           } catch (error) {
             status.textContent = `Could not verify sign-in: ${error.message}`;
-          }
-        }
-        if (gameId) {
-          try {
-            await showPublishedGame();
-          } catch (error) {
-            status.textContent = `Could not load published game: ${error.message}`;
           }
         }
         await renderCatalog();
