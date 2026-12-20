@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111d">
+  <title>Play Game | MyCode</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Segoe UI", sans-serif;
+      --page: #f8fafc;
+      --surface: #ffffff;
+      --surface-alt: #f1f3f4;
+      --text: #202124;
+      --muted: #5f6368;
+      --border: #dadce0;
+      --accent: #1a73e8;
+      --shadow: 0 1px 3px #20212424;
+      background: var(--page);
+      color: var(--text);
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --page: #17191c;
+      --surface: #202328;
+      --surface-alt: #292d33;
+      --text: #e8eaed;
+      --muted: #bdc1c6;
+      --border: #3c4043;
+      --accent: #8ab4f8;
+      --shadow: 0 1px 3px #0006;
+    }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; color: var(--text); background: var(--page); }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px clamp(18px, 5vw, 72px); border-bottom: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); flex-wrap: wrap; }
+    h1 { margin: 0; font-size: clamp(20px, 3vw, 28px); }
+    header p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+    nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    a, button { font: inherit; }
+    .button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 8px 14px; border: 1px solid var(--border); border-radius: 20px; color: var(--text); background: var(--surface); text-decoration: none; cursor: pointer; }
+    .button:hover { background: var(--surface-alt); }
+    .button.primary { border-color: var(--accent); color: #fff; background: #1a73e8; }
+    :root[data-theme="dark"] .button.primary { color: #17191c; background: var(--accent); }
+    .button.warn { border-color: #d97706; background: #fef3c7; color: #78350f; }
+    main { width: min(1120px, 94vw); margin: 24px auto 40px; display: grid; gap: 18px; }
+    .panel { padding: clamp(16px, 3vw, 24px); border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
+    .stage { width: 100%; aspect-ratio: 16 / 9; min-height: 420px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: #0f172a; }
+    .stage iframe { width: 100%; height: 100%; border: 0; display: block; }
+    .meta-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
+    .notice { color: #8a5700; font-size: 13px; line-height: 1.5; margin: 12px 0 0; }
+    :root[data-theme="dark"] .notice { color: #f5d994; }
+    code.snippet { display: block; padding: 10px 12px; border-radius: 8px; background: #0f172a; color: #e2e8f0; font-size: 12px; overflow-x: auto; }
+    .source-box { margin-top: 14px; }
+    .source-box pre { margin: 8px 0 0; padding: 14px; border-radius: 10px; background: #0f172a; color: #e2e8f0; overflow: auto; max-height: 360px; font-size: 12px; }
+    .modal-backdrop { position: fixed; inset: 0; background: #0009; display: none; align-items: center; justify-content: center; padding: 16px; z-index: 2000; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: min(540px, 100%); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 14px; padding: 22px; display: grid; gap: 12px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
+    [hidden] { display: none !important; }
+  </style>
+  <link rel="stylesheet" href="assets/Scripts/theme.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1 id="game-title">Community game</h1>
+      <p id="game-subtitle">Loading sandboxed runner…</p>
+    </div>
+    <nav aria-label="Game navigation">
+      <button class="button primary" id="fullscreen-btn" type="button">Fullscreen</button>
+      <button class="button warn" id="open-tab-btn" type="button">Open in new tab</button>
+      <a class="button" href="Publish.html">Publish</a>
+      <a class="button" href="Home.html">Home</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="panel">
+      <div class="meta-row">
+        <div>
+          <strong id="game-author"></strong>
+          <div id="game-description" style="color:var(--muted);margin-top:4px;"></div>
+        </div>
+        <span id="source-badge" style="color:var(--muted);font-size:12px;"></span>
+      </div>
+      <div id="stage" class="stage">
+        <iframe
+          id="game-frame"
+          title="Sandboxed community game"
+          sandbox="allow-scripts allow-pointer-lock allow-forms"
+          allow="fullscreen"
+          allowfullscreen
+          referrerpolicy="no-referrer"
+        ></iframe>
+      </div>
+      <div class="source-box" id="source-section" hidden>
+        <button class="button" id="toggle-source-btn" type="button">Show source code</button>
+        <pre id="source-code" hidden></pre>
+      </div>
+      <p class="notice" id="source-hidden-note" hidden>The creator disabled source code viewing for this community game.</p>
+    </section>
+
+    <section class="panel">
+      <strong>Recommended embed</strong>
+      <p style="color:var(--muted);margin:6px 0 10px;">We recommend running community games in the MyCode game player or embedding the standalone URL:</p>
+      <code class="snippet" id="embed-code"></code>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="tab-warning-modal" role="dialog" aria-modal="true" aria-labelledby="warn-title">
+    <div class="modal">
+      <h2 id="warn-title" style="margin:0;">Warning: Account access risk</h2>
+      <p style="margin:0;line-height:1.5;">
+        Opening this game in a separate tab leaves the sandboxed player. It <strong>can take information from your account</strong> if permissions or cookies apply. We recommend running it in the <strong>MyCode game player</strong> or using:
+      </p>
+      <code class="snippet" id="modal-embed-code"></code>
+      <div class="modal-actions">
+        <button class="button" id="cancel-tab-btn" type="button">Stay in MyCode player</button>
+        <button class="button warn" id="confirm-tab-btn" type="button">Open anyway</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/Scripts/theme.js"></script>
+  <script>
+    (() => {
+      const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
+      const localHosts = ["localhost", "127.0.0.1", "0.0.0.0"];
+      const isLocalPythonServer = localHosts.includes(location.hostname) && location.port !== "8787";
+      const API_BASE = location.protocol === "file:" || isLocalPythonServer ? WORKER_ORIGIN : location.origin;
+      const gameId = new URLSearchParams(location.search).get("game") || "";
+
+      const standaloneUrl = new URL(`Standalone.html?game=${encodeURIComponent(gameId)}`, location.href).href;
+      const iframeSnippet = `<iframe src="${standaloneUrl}" allow="fullscreen"></iframe>`;
+      document.getElementById("embed-code").textContent = iframeSnippet;
+      document.getElementById("modal-embed-code").textContent = iframeSnippet;
+
+      const stage = document.getElementById("stage");
+      const frame = document.getElementById("game-frame");
+      const modal = document.getElementById("tab-warning-modal");
+
+      function buildInjectedSrcDoc(game) {
+        const canViewSource = Boolean(game.allowSourceView && game.scene);
+        const safeMeta = JSON.stringify({
+          name: game.name || "Untitled game",
+          author: game.author || "MyCode creator",
+          allowSourceView: canViewSource,
+        }).replace(/</g, "\\u003c");
+        const safeScene = canViewSource
+          ? JSON.stringify(game.scene).replace(/</g, "\\u003c")
+          : "null";
+
+        return `<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0f172a; color: #e2e8f0; font-family: "Segoe UI", sans-serif; }
+    .hud { padding: 16px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #1e293b; font-size: 12px; margin-bottom: 10px; }
+    pre { background: #1e293b; padding: 12px; border-radius: 8px; overflow: auto; max-height: 60vh; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div class="badge" id="badge">Sandboxed Iframe</div>
+    <h2 id="title" style="margin:0 0 6px;"></h2>
+    <div id="author" style="color:#94a3b8;font-size:13px;margin-bottom:12px;"></div>
+    <div id="source-slot"></div>
+  </div>
+  <script>
+    const meta = ${safeMeta};
+    const injectedSource = ${safeScene};
+    document.getElementById("title").textContent = meta.name;
+    document.getElementById("author").textContent = "by " + meta.author;
+    if (meta.allowSourceView && injectedSource) {
+      const pre = document.createElement("pre");
+      pre.textContent = JSON.stringify(injectedSource, null, 2);
+      document.getElementById("source-slot").appendChild(pre);
+    } else {
+      const p = document.createElement("p");
+      p.style.color = "#94a3b8";
+      p.textContent = "Source code hidden by creator.";
+      document.getElementById("source-slot").appendChild(p);
+    }
+  <\/script>
+</body>
+</html>`;
+      }
+
+      async function loadGame() {
+        if (!gameId) {
+          document.getElementById("game-subtitle").textContent = "Missing ?game= id.";
+          return;
+        }
+        const res = await fetch(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
+        const data = await res.json();
+        if (!res.ok || !data.game) throw new Error(data.error || "Could not load game.");
+        const game = data.game;
+
+        document.getElementById("game-title").textContent = game.name || "Community game";
+        document.getElementById("game-subtitle").textContent = "Sandboxed iframe mode (account access blocked)";
+        document.getElementById("game-author").textContent = `By ${game.author || "MyCode creator"}`;
+        document.getElementById("game-description").textContent = game.description || "";
+
+        const canViewSource = Boolean(game.allowSourceView && game.scene);
+        document.getElementById("source-badge").textContent = canViewSource ? "Source visible" : "Source hidden";
+        if (canViewSource) {
+          document.getElementById("source-section").hidden = false;
+          const pre = document.getElementById("source-code");
+          pre.textContent = JSON.stringify(game.scene, null, 2);
+          document.getElementById("toggle-source-btn").addEventListener("click", () => {
+            pre.hidden = !pre.hidden;
+            document.getElementById("toggle-source-btn").textContent = pre.hidden ? "Show source code" : "Hide source code";
+          });
+        } else {
+          document.getElementById("source-hidden-note").hidden = false;
+        }
+
+        frame.srcdoc = buildInjectedSrcDoc(game);
+      }
+
+      document.getElementById("fullscreen-btn").addEventListener("click", async () => {
+        const target = stage.requestFullscreen ? stage : frame;
+        if (target.requestFullscreen) await target.requestFullscreen().catch(() => {});
+      });
+
+      document.getElementById("open-tab-btn").addEventListener("click", () => modal.classList.add("open"));
+      document.getElementById("cancel-tab-btn").addEventListener("click", () => modal.classList.remove("open"));
+      document.getElementById("confirm-tab-btn").addEventListener("click", () => {
+        modal.classList.remove("open");
+        window.open(standaloneUrl, "_blank", "noopener,noreferrer");
+      });
+
+      loadGame().catch((err) => {
+        document.getElementById("game-subtitle").textContent = err.message;
+      });
+    })();
+  </script>
+</body>
+</html>
