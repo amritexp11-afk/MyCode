@@ -7,154 +7,359 @@
   <link rel="icon" type="image/webp" href="./assets/Icons/3D Game Tab Icon.webp" />
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
-      --green: #16a34a;
-      --border: #334155;
+      --bg: #0b101b;
+      --surface: #131b2e;
+      --surface-2: #0d1424;
+      --border: #24324d;
+      --text: #eef4ff;
+      --muted: #94a6c7;
+      --accent: #2f6fed;
+      --accent-hover: #255bd0;
+      --success: #4ade80;
+      --danger: #f87171;
+      --gold: #facc15;
     }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+
+    * { box-sizing: border-box; font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+
     body {
       margin: 0;
-      background: var(--bg);
+      min-height: 100vh;
+      background: radial-gradient(circle at top, #16223b 0%, var(--bg) 58%);
       color: var(--text);
-      padding: 24px;
+      padding: 28px 18px;
     }
-    .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 20px; }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+    }
+
     .topbar {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-      gap: 12px; background: var(--card); padding: 16px 20px; border-radius: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--surface);
       border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
     }
-    .balances { display: flex; gap: 16px; font-weight: 700; }
-    .pill { background: #0f172a; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border); }
-    .panel {
-      background: var(--card); padding: 20px; border-radius: 12px;
-      border: 1px solid var(--border); display: grid; gap: 14px;
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
     }
-    h2 { margin: 0; font-size: 1.15rem; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+
+    .back-link {
+      color: #9ec2ff;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .back-link:hover { text-decoration: underline; }
+
+    .brand-title {
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .balances {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .pill {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+
+    .pill .credits { color: var(--gold); }
+    .pill .tix { color: var(--success); }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+    }
+
+    .card h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+
+    .packs {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+    }
+
     .pack {
-      background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
-      padding: 14px; display: grid; gap: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: grid;
+      gap: 8px;
     }
-    .pack strong { font-size: 1.1rem; }
+
+    .pack-name { font-size: 1.08rem; font-weight: 700; }
+    .pack-price { color: var(--muted); font-size: 0.95rem; }
+
     button {
-      cursor: pointer; border: none; border-radius: 8px; padding: 10px 14px;
-      font-weight: 600; color: #fff; background: var(--accent);
+      cursor: pointer;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-weight: 600;
+      font-size: 0.94rem;
+      color: #fff;
+      background: var(--accent);
+      transition: background 0.15s ease, opacity 0.15s ease;
     }
+
     button:hover { background: var(--accent-hover); }
-    button.secondary { background: #334155; }
-    button.secondary:hover { background: #475569; }
-    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-    input {
-      background: #0f172a; color: var(--text); border: 1px solid var(--border);
-      border-radius: 8px; padding: 10px 12px; font-size: 1rem; width: 180px;
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    button.secondary {
+      background: #1d2942;
+      border-color: var(--border);
+      color: var(--text);
     }
-    .msg { font-size: 0.92rem; color: #86efac; min-height: 1.2em; }
-    a { color: #93c5fd; text-decoration: none; }
+
+    button.secondary:hover { background: #263657; }
+
+    .convert-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="number"] {
+      width: 220px;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.98rem;
+      outline: none;
+    }
+
+    input[type="number"]:focus { border-color: var(--accent); }
+
+    .meta {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    .status {
+      min-height: 1.3em;
+      font-size: 0.93rem;
+      font-weight: 600;
+      color: var(--success);
+    }
+
+    .status.error { color: var(--danger); }
+
+    code {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.85em;
+    }
   </style>
 </head>
 <body>
-  <div class="wrap">
-    <div class="topbar">
-      <div class="row">
-        <a href="./Home.html">← Back to Home</a>
-        <strong>Convert & Credits</strong>
+  <div class="container">
+    <header class="topbar">
+      <div class="nav-left">
+        <a class="back-link" id="homeLink" href="./Home.html">← Back to Home</a>
+        <span class="brand-title">Convert & Credits</span>
       </div>
       <div class="balances">
-        <div class="pill">Credits: <span id="creditsVal">0.00</span></div>
-        <div class="pill">Tix: <span id="tixVal">0.00</span></div>
+        <div class="pill">Credits: <span class="credits" id="creditsVal">0.00</span></div>
+        <div class="pill">Tix: <span class="tix" id="tixVal">0.00</span></div>
       </div>
-    </div>
+    </header>
 
-    <section class="panel">
+    <section class="card">
       <h2>Buy Credits</h2>
-      <div class="grid" id="packs"></div>
-      <small style="color: var(--muted);">
-        Demo/local balance mode. To charge real money, connect Stripe/PayPal on your backend and only call <code>addCredits()</code> after a verified webhook.
-      </small>
+      <div class="packs" id="packsGrid"></div>
+      <div class="meta">
+        Stripe Checkout mode: clicks <code>POST /api/stripe/create-checkout</code> on your Worker.
+        For local testing without Stripe configured yet, you can toggle demo credits below.
+      </div>
+      <div class="convert-row">
+        <button type="button" class="secondary" id="demoToggleBtn">Enable Local Demo Buy</button>
+        <span class="meta" id="userBadge"></span>
+      </div>
     </section>
 
-    <section class="panel">
+    <section class="card">
       <h2>Convert Credits → Tix</h2>
-      <div class="row">
-        <input id="convertAmount" type="number" min="0.01" step="0.01" placeholder="Credits to convert" />
-        <button id="convertBtn" type="button">Convert to Tix</button>
-        <button id="maxBtn" class="secondary" type="button">Use Max</button>
+      <div class="convert-row">
+        <input id="convertInput" type="number" min="100" step="1" placeholder="Credits to convert" />
+        <button type="button" id="convertBtn">Convert to Tix</button>
+        <button type="button" class="secondary" id="useMaxBtn">Use Max</button>
       </div>
-      <div style="color: var(--muted); font-size: 0.9rem;">
-        Rate: <strong>1 Credit = 10 Tix</strong> (change <code>CREDITS_TO_TIX_RATE</code> in script).
+      <div class="meta">
+        Rate: <strong>100 Credits = 1 Tix</strong> (Tickets). Enter at least <code>100</code> Credits.
       </div>
-      <div class="msg" id="statusMsg"></div>
+      <div class="status" id="statusText"></div>
     </section>
   </div>
 
   <script>
-  const CREDITS_KEY = 'mycode_credits';
-  const TIX_KEY = 'mycode_tix';
-  // 100 Credits = 1 Tix => 0.01 Tix per Credit
-  const CREDITS_PER_TIX = 100;
+    const CREDITS_KEY = 'mycode_credits';
+    const TIX_KEY = 'mycode_tix';
+    const CREDITS_PER_TIX = 100;
 
-  const PACKS = [
-    { id: 'credits_100', label: '100 Credits', credits: 100, price: '$1.00' },
-    { id: 'credits_500', label: '500 Credits', credits: 500, price: '$4.50' },
-    { id: 'credits_1500', label: '1,500 Credits', credits: 1500, price: '$12.00' },
-    { id: 'credits_5000', label: '5,000 Credits', credits: 5000, price: '$35.00' },
-  ];
+    const PACKS = [
+      { id: 'credits_100', label: '100 Credits', credits: 100, price: '$1.00' },
+      { id: 'credits_500', label: '500 Credits', credits: 500, price: '$4.50' },
+      { id: 'credits_1500', label: '1,500 Credits', credits: 1500, price: '$12.00' },
+      { id: 'credits_5000', label: '5,000 Credits', credits: 5000, price: '$35.00' },
+    ];
 
-  const params = new URLSearchParams(window.location.search);
-  const username = params.get('username12') || localStorage.getItem('mycode_username') || '';
+    const params = new URLSearchParams(window.location.search);
+    const username = (params.get('username12') || localStorage.getItem('mycode_username') || '').trim();
+    let allowDemoBuy = false;
 
-  const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-  const getBalance = (key) => Math.max(0, parseFloat(localStorage.getItem(key) || '0') || 0);
-
-  function setBalances(credits, tix) {
-    localStorage.setItem(CREDITS_KEY, String(round2(credits)));
-    localStorage.setItem(TIX_KEY, String(round2(tix)));
-    render();
-  }
-
-  function render() {
-    document.getElementById('creditsVal').textContent = getBalance(CREDITS_KEY).toFixed(2);
-    document.getElementById('tixVal').textContent = getBalance(TIX_KEY).toFixed(2);
-  }
-
-  async function startStripeCheckout(pack) {
-    try {
-      const res = await fetch('/api/stripe/create-checkout', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ packId: pack.id, username }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.url) throw new Error(data.error || 'Checkout failed');
-      window.location.href = data.url;
-    } catch (err) {
-      setStatus(`Stripe checkout unavailable (${err.message}). Configure Worker routes first.`, true);
-    }
-  }
-
-  document.getElementById('convertBtn').addEventListener('click', () => {
-    const amount = parseFloat(document.getElementById('convertAmount').value);
-    const currentCredits = getBalance(CREDITS_KEY);
-    const currentTix = getBalance(TIX_KEY);
-
-    if (!Number.isFinite(amount) || amount < CREDITS_PER_TIX) {
-      return setStatus(`Enter at least ${CREDITS_PER_TIX} Credits (100 Credits = 1 Tix).`, true);
-    }
-    if (amount > currentCredits + 1e-9) {
-      return setStatus('Not enough Credits to convert.', true);
+    if (username) {
+      localStorage.setItem('mycode_username', username);
+      document.getElementById('userBadge').textContent = `Account: ${username}`;
+      const homeLink = document.getElementById('homeLink');
+      homeLink.href = `./Home.html?username12=${encodeURIComponent(username)}`;
     }
 
-    const gainedTix = amount / CREDITS_PER_TIX;
-    setBalances(currentCredits - amount, currentTix + gainedTix);
-    document.getElementById('convertAmount').value = '';
-    setStatus(`Converted ${amount.toFixed(0)} Credits → +${gainedTix.toFixed(2)} Tix.`);
-  });
-</script>
+    function round2(value) {
+      return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+    }
+
+    function readBalance(key) {
+      const raw = localStorage.getItem(key);
+      const parsed = raw === null ? 0 : Number(raw);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+    }
+
+    function writeBalances(credits, tix) {
+      const cleanCredits = round2(Math.max(0, credits));
+      const cleanTix = round2(Math.max(0, tix));
+      localStorage.setItem(CREDITS_KEY, String(cleanCredits));
+      localStorage.setItem(TIX_KEY, String(cleanTix));
+      renderBalances();
+    }
+
+    function renderBalances() {
+      const credits = readBalance(CREDITS_KEY);
+      const tix = readBalance(TIX_KEY);
+      document.getElementById('creditsVal').textContent = credits.toFixed(2);
+      document.getElementById('tixVal').textContent = tix.toFixed(2);
+    }
+
+    function setStatus(message, isError = false) {
+      const el = document.getElementById('statusText');
+      el.textContent = message;
+      el.classList.toggle('error', Boolean(isError));
+    }
+
+    async function handleBuy(pack, btn) {
+      btn.disabled = true;
+      setStatus('Starting Stripe Checkout...');
+      try {
+        const res = await fetch('/api/stripe/create-checkout', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ packId: pack.id, username }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.url) {
+          window.location.href = data.url;
+          return;
+        }
+        throw new Error(data.error || `HTTP ${res.status}`);
+      } catch (err) {
+        if (allowDemoBuy) {
+          writeBalances(readBalance(CREDITS_KEY) + pack.credits, readBalance(TIX_KEY));
+          setStatus(`Demo mode: added ${pack.credits} Credits.`);
+        } else {
+          setStatus(`Stripe checkout not active yet (${err.message}). Toggle "Enable Local Demo Buy" to test locally.`, true);
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    const packsGrid = document.getElementById('packsGrid');
+    PACKS.forEach((pack) => {
+      const card = document.createElement('div');
+      card.className = 'pack';
+      card.innerHTML = `
+        <div class="pack-name">${pack.label}</div>
+        <div class="pack-price">${pack.price}</div>
+        <button type="button">Buy</button>
+      `;
+      const btn = card.querySelector('button');
+      btn.addEventListener('click', () => handleBuy(pack, btn));
+      packsGrid.appendChild(card);
+    });
+
+    document.getElementById('demoToggleBtn').addEventListener('click', (e) => {
+      allowDemoBuy = !allowDemoBuy;
+      e.currentTarget.textContent = allowDemoBuy ? 'Disable Local Demo Buy' : 'Enable Local Demo Buy';
+      setStatus(allowDemoBuy ? 'Local demo buy enabled (for UI testing only).' : 'Local demo buy disabled.');
+    });
+
+    document.getElementById('useMaxBtn').addEventListener('click', () => {
+      const credits = readBalance(CREDITS_KEY);
+      const convertible = Math.floor(credits / CREDITS_PER_TIX) * CREDITS_PER_TIX;
+      document.getElementById('convertInput').value = convertible > 0 ? String(convertible) : '';
+      if (convertible <= 0) {
+        setStatus('Need at least 100 Credits to convert to 1 Tix.', true);
+      }
+    });
+
+    document.getElementById('convertBtn').addEventListener('click', () => {
+      const inputEl = document.getElementById('convertInput');
+      const amount = Number(inputEl.value);
+      const credits = readBalance(CREDITS_KEY);
+      const tix = readBalance(TIX_KEY);
+
+      if (!Number.isFinite(amount) || amount < CREDITS_PER_TIX) {
+        setStatus('Enter at least 100 Credits (100 Credits = 1 Tix).', true);
+        return;
+      }
+      if (amount > credits) {
+        setStatus('Not enough Credits for that conversion.', true);
+        return;
+      }
+
+      const gainedTix = amount / CREDITS_PER_TIX;
+      writeBalances(credits - amount, tix + gainedTix);
+      inputEl.value = '';
+      setStatus(`Converted ${amount} Credits → +${gainedTix.toFixed(2)} Tix.`);
+    });
+
+    window.addEventListener('storage', renderBalances);
+    renderBalances();
+  </script>
 </body>
 </html>
