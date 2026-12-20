@@ -94,84 +94,67 @@
   </div>
 
   <script>
-    const CREDITS_KEY = 'mycode_credits';
-    const TIX_KEY = 'mycode_tix';
-    const CREDITS_TO_TIX_RATE = 10;
+  const CREDITS_KEY = 'mycode_credits';
+  const TIX_KEY = 'mycode_tix';
+  // 100 Credits = 1 Tix => 0.01 Tix per Credit
+  const CREDITS_PER_TIX = 100;
 
-    const PACKS = [
-      { id: 'p1', label: '10 Credits', credits: 10, price: '$1.00' },
-      { id: 'p2', label: '50 Credits', credits: 50, price: '$4.50' },
-      { id: 'p3', label: '150 Credits', credits: 150, price: '$12.00' },
-      { id: 'p4', label: '500 Credits', credits: 500, price: '$35.00' },
-    ];
+  const PACKS = [
+    { id: 'credits_100', label: '100 Credits', credits: 100, price: '$1.00' },
+    { id: 'credits_500', label: '500 Credits', credits: 500, price: '$4.50' },
+    { id: 'credits_1500', label: '1,500 Credits', credits: 1500, price: '$12.00' },
+    { id: 'credits_5000', label: '5,000 Credits', credits: 5000, price: '$35.00' },
+  ];
 
-    const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const params = new URLSearchParams(window.location.search);
+  const username = params.get('username12') || localStorage.getItem('mycode_username') || '';
 
-    function getBalance(key) {
-      const v = parseFloat(localStorage.getItem(key) || '0');
-      return Number.isFinite(v) ? Math.max(0, v) : 0;
-    }
+  const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
+  const getBalance = (key) => Math.max(0, parseFloat(localStorage.getItem(key) || '0') || 0);
 
-    function setBalances(credits, tix) {
-      const c = round2(credits);
-      const t = round2(tix);
-      localStorage.setItem(CREDITS_KEY, String(c));
-      localStorage.setItem(TIX_KEY, String(t));
-      render();
-    }
-
-    function render() {
-      document.getElementById('creditsVal').textContent = getBalance(CREDITS_KEY).toFixed(2);
-      document.getElementById('tixVal').textContent = getBalance(TIX_KEY).toFixed(2);
-    }
-
-    function setStatus(text, isError = false) {
-      const el = document.getElementById('statusMsg');
-      el.style.color = isError ? '#fca5a5' : '#86efac';
-      el.textContent = text;
-    }
-
-    const packsEl = document.getElementById('packs');
-    PACKS.forEach((pack) => {
-      const card = document.createElement('div');
-      card.className = 'pack';
-      card.innerHTML = `
-        <strong>${pack.label}</strong>
-        <span style="color: var(--muted);">${pack.price}</span>
-        <button type="button">Buy</button>
-      `;
-      card.querySelector('button').addEventListener('click', () => {
-        const nextCredits = getBalance(CREDITS_KEY) + pack.credits;
-        setBalances(nextCredits, getBalance(TIX_KEY));
-        setStatus(`Added ${pack.credits.toFixed(2)} Credits.`);
-      });
-      packsEl.appendChild(card);
-    });
-
-    document.getElementById('maxBtn').addEventListener('click', () => {
-      document.getElementById('convertAmount').value = getBalance(CREDITS_KEY).toFixed(2);
-    });
-
-    document.getElementById('convertBtn').addEventListener('click', () => {
-      const amount = parseFloat(document.getElementById('convertAmount').value);
-      const currentCredits = getBalance(CREDITS_KEY);
-      const currentTix = getBalance(TIX_KEY);
-
-      if (!Number.isFinite(amount) || amount <= 0) {
-        return setStatus('Enter a valid Credit amount greater than 0.', true);
-      }
-      if (amount > currentCredits + 1e-9) {
-        return setStatus('Not enough Credits to convert.', true);
-      }
-
-      const gainedTix = amount * CREDITS_TO_TIX_RATE;
-      setBalances(currentCredits - amount, currentTix + gainedTix);
-      document.getElementById('convertAmount').value = '';
-      setStatus(`Converted ${amount.toFixed(2)} Credits → +${gainedTix.toFixed(2)} Tix.`);
-    });
-
-    window.addEventListener('storage', render);
+  function setBalances(credits, tix) {
+    localStorage.setItem(CREDITS_KEY, String(round2(credits)));
+    localStorage.setItem(TIX_KEY, String(round2(tix)));
     render();
-  </script>
+  }
+
+  function render() {
+    document.getElementById('creditsVal').textContent = getBalance(CREDITS_KEY).toFixed(2);
+    document.getElementById('tixVal').textContent = getBalance(TIX_KEY).toFixed(2);
+  }
+
+  async function startStripeCheckout(pack) {
+    try {
+      const res = await fetch('/api/stripe/create-checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ packId: pack.id, username }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.url) throw new Error(data.error || 'Checkout failed');
+      window.location.href = data.url;
+    } catch (err) {
+      setStatus(`Stripe checkout unavailable (${err.message}). Configure Worker routes first.`, true);
+    }
+  }
+
+  document.getElementById('convertBtn').addEventListener('click', () => {
+    const amount = parseFloat(document.getElementById('convertAmount').value);
+    const currentCredits = getBalance(CREDITS_KEY);
+    const currentTix = getBalance(TIX_KEY);
+
+    if (!Number.isFinite(amount) || amount < CREDITS_PER_TIX) {
+      return setStatus(`Enter at least ${CREDITS_PER_TIX} Credits (100 Credits = 1 Tix).`, true);
+    }
+    if (amount > currentCredits + 1e-9) {
+      return setStatus('Not enough Credits to convert.', true);
+    }
+
+    const gainedTix = amount / CREDITS_PER_TIX;
+    setBalances(currentCredits - amount, currentTix + gainedTix);
+    document.getElementById('convertAmount').value = '';
+    setStatus(`Converted ${amount.toFixed(0)} Credits → +${gainedTix.toFixed(2)} Tix.`);
+  });
+</script>
 </body>
 </html>
