@@ -260,6 +260,7 @@ export class PresenceChat {
     const url = new URL(request.url);
     const path = url.pathname;
     if (path.startsWith("/api/auth/")) return this.handleAuthRequest(request, path);
+    if (path.startsWith("/api/economy/")) return this.handleEconomyRequest(request, path);
     const isPlayers = path === "/api/players" || path === "/_presence/players";
     const isChat = path === "/api/chat";
     const isPublishedCatalog = path === "/api/published-games";
@@ -299,6 +300,76 @@ export class PresenceChat {
         "Cache-Control": "no-store",
       },
     });
+  }
+
+  async handleEconomyRequest(request, path) {
+    const origin = request.headers.get("Origin");
+    const sameOrigin = origin && origin === new URL(request.url).origin;
+    if (origin && !sameOrigin && !AUTH_ALLOWED_ORIGINS.has(origin)) {
+      return authJsonResponse(403, { error: "Origin is not allowed." }, request);
+    }
+    if (request.method === "OPTIONS") return authOptionsResponse(request);
+
+    const user = await this.getAuthenticatedUser(request);
+    if (!user) return authJsonResponse(401, { error: "Not signed in." }, request);
+
+    const balanceKey = `balance:${user.id}`;
+    const readBalances = async (storage) => {
+      const data = await storage.get(balanceKey);
+      return {
+        credits: Number.isFinite(data?.credits) ? data.credits : 0,
+        tix: Number.isFinite(data?.tix) ? data.tix : 0,
+      };
+    };
+
+    if (path === "/api/economy/balance" && request.method === "GET") {
+      return authJsonResponse(200, await readBalances(this.ctx.storage), request);
+    }
+
+    if (request.method !== "POST") {
+      return authJsonResponse(405, { error: "Method not allowed." }, request);
+    }
+
+    let payload;
+    try {
+      payload = await readJson(request);
+    } catch (error) {
+      return authJsonResponse(400, { error: `Invalid request: ${error.message}` }, request);
+    }
+
+    if (path === "/api/economy/demo-buy") {
+      const allowed = new Set([100, 500, 1500, 5000]);
+      const add = Number(payload.credits);
+      if (!allowed.has(add)) {
+        return authJsonResponse(400, { error: "Invalid credit pack." }, request);
+      }
+      const updated = await this.ctx.storage.transaction(async (storage) => {
+        const b = await readBalances(storage);
+        b.credits = Math.round((b.credits + add) * 100) / 100;
+        await storage.put(balanceKey, b);
+        return b;
+      });
+      return authJsonResponse(200, updated, request);
+    }
+
+    if (path === "/api/economy/convert") {
+      const amount = Number(payload.credits);
+      if (!Number.isFinite(amount) || amount < 100) {
+        return authJsonResponse(400, { error: "Enter at least 100 Credits (100 Credits = 1 Tix)." }, request);
+      }
+      const result = await this.ctx.storage.transaction(async (storage) => {
+        const b = await readBalances(storage);
+        if (amount > b.credits) return { error: "Not enough Credits." };
+        b.credits = Math.round((b.credits - amount) * 100) / 100;
+        b.tix = Math.round((b.tix + amount / 100) * 100) / 100;
+        await storage.put(balanceKey, b);
+        return b;
+      });
+      if (result.error) return authJsonResponse(400, { error: result.error }, request);
+      return authJsonResponse(200, result, request);
+    }
+
+    return authJsonResponse(404, { error: "Unknown economy endpoint." }, request);
   }
 
   async handleAuthRequest(request, path) {
@@ -823,6 +894,7 @@ export default {
     if (
       API_PATHS.has(url.pathname)
       || url.pathname.startsWith("/api/auth/")
+      || url.pathname.startsWith("/api/economy/")
       || url.pathname === "/api/published-games"
       || isPublishedGamePath(url.pathname)
     ) {
