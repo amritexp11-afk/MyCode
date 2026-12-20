@@ -1,1059 +1,906 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#34495e">
-  <title>MyCode</title>
-  <link rel="stylesheet" href="assets/Scripts/theme.css">
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "../assets/three.module.js"
+const STATE_KEY = "api-state";
+const PUBLISHED_CATALOG_KEY = "published-catalog";
+const PRESENCE_TTL_MS = 45_000;
+const PLAYER_ID_PATTERN = /^[A-Za-z0-9_-]{8,80}$/;
+const PLAYER_KEY_PATTERN = /^[0-9a-f]{64}$/;
+const GAME_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
+const SERVER_PATTERN = /^[A-Za-z0-9_-]{1,48}$/;
+const AVATAR_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+const MAX_BODY_BYTES = 8192;
+const MAX_CHAT_HISTORY = 500;
+const MAX_PUBLISHED_GAME_BYTES = 512 * 1024;
+const MAX_PUBLISHED_GAMES = 500;
+const PUBLISHED_ID_PATTERN = /^[0-9a-f-]{36}$/i;
+const AUTH_COOKIE_NAME = "__Host-mycode_session";
+const AUTH_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PASSWORD_HASH_ITERATIONS = 100_000;
+const AUTH_ALLOWED_ORIGINS = new Set([
+  "https://mycode.mycode-web.workers.dev",
+  "http://localhost:8765",
+  "http://127.0.0.1:8765",
+  "http://0.0.0.0:8765",
+  "http://localhost:8080",
+  "http://127.0.0.1:8080",
+]);
+
+function jsonResponse(status, payload) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
+    },
+  });
+}
+
+function authJsonResponse(status, payload, request, cookie = null) {
+  const headers = new Headers({
+    "Cache-Control": "no-store",
+    "Content-Type": "application/json; charset=utf-8",
+  });
+  addAuthCorsHeaders(headers, request);
+  if (cookie) headers.append("Set-Cookie", cookie);
+  return new Response(JSON.stringify(payload), { status, headers });
+}
+
+function authOptionsResponse(request) {
+  const headers = new Headers({
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
+    "Cache-Control": "no-store",
+  });
+  addAuthCorsHeaders(headers, request);
+  return new Response(null, { status: 204, headers });
+}
+
+function addAuthCorsHeaders(headers, request) {
+  const origin = request.headers.get("Origin");
+  if (origin && AUTH_ALLOWED_ORIGINS.has(origin)) {
+    headers.set("Access-Control-Allow-Origin", origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+    headers.set("Vary", "Origin");
+  }
+}
+
+function authCookie(request, token, maxAge) {
+  const origin = request.headers.get("Origin");
+  const sameSite = !origin || origin === new URL(request.url).origin ? "Lax" : "None";
+  return `${AUTH_COOKIE_NAME}=${token}; Path=/; HttpOnly; Secure; SameSite=${sameSite}; Max-Age=${maxAge}`;
+}
+
+function randomToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function bytesToHex(bytes) {
+  return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function sha256Hex(value) {
+  return bytesToHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
+}
+
+async function derivePasswordHash(password, saltHex) {
+  const salt = new Uint8Array(saltHex.match(/.{2}/g).map((part) => Number.parseInt(part, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const hash = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PASSWORD_HASH_ITERATIONS, hash: "SHA-256" },
+    key,
+    256,
+  );
+  return bytesToHex(hash);
+}
+
+function hashesMatch(left, right) {
+  if (left.length !== right.length) return false;
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+function publicUser(user) {
+  return { id: user.id, username: user.username, createdAt: user.createdAt };
+}
+
+function emptyResponse() {
+  return new Response(null, {
+    status: 204,
+    headers: {
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
+      "Cache-Control": "no-store",
+    },
+  });
+}
+
+function initialState() {
+  return { players: [], messages: [], nextSequence: 1 };
+}
+
+function validGame(value) {
+  return typeof value === "string" && GAME_PATTERN.test(value);
+}
+
+function printable(value) {
+  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, "");
+}
+
+async function readJson(request, maxBytes = MAX_BODY_BYTES) {
+  const contentLength = Number(request.headers.get("Content-Length"));
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error("Request body size is invalid.");
+  }
+  if (!request.body) throw new Error("Request body size is invalid.");
+
+  const reader = request.body.getReader();
+  const chunks = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
+      throw new Error("Request body size is invalid.");
+    }
+    chunks.push(value);
+  }
+  if (size < 1) throw new Error("Request body size is invalid.");
+
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  const payload = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Request body must be a JSON object.");
+  }
+  return payload;
+}
+
+function validateAvatar(value) {
+  if (value === undefined || value === null) return null;
+  if (!value || typeof value !== "object" || Array.isArray(value) || value.version !== 1) {
+    throw new Error("Avatar must use version 1.");
+  }
+  if (!Array.isArray(value.parts) || value.parts.length < 1 || value.parts.length > 20) {
+    throw new Error("Avatar must contain 1-20 parts.");
+  }
+
+  const parts = value.parts.map((part) => {
+    if (!part || typeof part !== "object" || !["box", "cylinder"].includes(part.shape)) {
+      throw new Error("Avatar parts must be boxes or cylinders.");
+    }
+    const vectors = {};
+    for (const key of ["position", "rotation", "scale"]) {
+      const vector = part[key];
+      if (
+        !Array.isArray(vector)
+        || vector.length !== 3
+        || vector.some((number) => typeof number !== "number" || !Number.isFinite(number) || Math.abs(number) > 10)
+      ) {
+        throw new Error(`Invalid avatar ${key}.`);
       }
+      vectors[key] = vector.map(Number);
     }
-  </script>
-  <style>
-    * { box-sizing: border-box; }
-    html, body { min-width: 280px; min-height: 100%; margin: 0; }
-    body {
-      color: #1e293b;
-      background: #f1f5f9;
-      font-family: Arial, Helvetica, sans-serif;
-      font-size: 13px;
+    if (vectors.scale.some((number) => number < 0.05 || number > 5)) {
+      throw new Error("Avatar part scale must be between 0.05 and 5.");
     }
-    .topbar {
-      display: flex;
-      min-height: 41px;
-      align-items: center;
-      justify-content: space-between;
-      padding: 3px 12px 3px 10px;
-      background: #34495e;
-      gap: 10px;
+    if (
+      !Array.isArray(part.size)
+      || part.size.length !== 3
+      || part.size.some((number) => typeof number !== "number" || !Number.isFinite(number) || number <= 0 || number > 8)
+    ) {
+      throw new Error("Invalid avatar part size.");
     }
-    .brand-balance {
-      display: flex;
-      min-height: 34px;
-      align-items: center;
-      gap: 12px;
-      padding: 4px 12px;
-      border-radius: 9px;
-      color: #1f2937;
-      background: #f8fafc;
-    }
-    .brand {
-      color: #1f2937;
-      font-size: 14px;
-      font-weight: 700;
-      text-decoration: none;
-    }
-    .balances {
-      display: inline-flex;
-      align-items: center;
-      gap: 10px;
-      color: #475569;
-      white-space: nowrap;
-    }
-    .balance {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-    }
-    .balance img {
-      display: block;
-      width: 16px;
-      height: 16px;
-      object-fit: contain;
-    }
-    .topbar-right {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-    .avatar {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1px solid #cbd5e1;
-      background: #e2e8f0;
-    }
-    .logout {
-      min-height: 29px;
-      padding: 5px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 4px;
-      color: #fff;
-      background: transparent;
-      font: inherit;
-      cursor: pointer;
-    }
-    .logout:hover { background: #ffffff18; }
-    .workspace-link {
-      display: inline-flex;
-      align-items: center;
-      text-decoration: none;
-    }
-    main {
-      max-width: 1120px;
-      margin: 0 auto;
-      padding: 19px 20px 36px;
-    }
-    h1 {
-      margin-top: 2px;
-      margin-bottom: 30px;
-      font-size: 30px;
-      font-weight: 700;
-    }
-    .intro {
-      margin: 0 0 22px;
-      font-size: 13px;
-      color: #475569;
-    }
-    .games-grid,
-    .mycode-games-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 20px;
-      align-items: flex-start;
-      margin-bottom: 24px;
-    }
-    .gc {
-      border: 1px solid #cbd5e1;
-      border-radius: 8px;
-      background-color: #ffffff;
-      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      width: 300px;
-      padding: 0;
-    }
-    .gc .image-container {
-      width: 100%;
-      height: 150px;
-      overflow: hidden;
-      background-color: #e2e8f0;
-    }
-    .gc .image-container img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .gcOptions {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 10px 12px;
-      border-top: 1px solid #e2e8f0;
-      background-color: #f8fafc;
-    }
-    .gcOptions .more-button,
-    .gcOptions .game-link {
-      box-sizing: border-box;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      height: 32px;
-      padding: 0 12px;
-      border-radius: 5px;
-      font-size: 12px;
-      font-family: inherit;
-      line-height: 1;
-      white-space: nowrap;
-      cursor: pointer;
-    }
-    .gcOptions .more-button {
-      border: 1px solid #cbd5e1;
-      background-color: #ffffff;
-      color: #1e293b;
-    }
-    .gcOptions .more-button:hover {
-      background-color: #f1f5f9;
-    }
-    .gcOptions .game-link {
-      color: #fff;
-      background: #0084ff;
-      text-decoration: none;
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      font-weight: 600;
-    }
-    .gcOptions .game-link:hover {
-      background: #006ce6;
-    }
-    .gcOptions .game-link:focus-visible,
-    .gcOptions .more-button:focus-visible,
-    .logout:focus-visible,
-    .game-detail-play:focus-visible,
-    .game-detail-close:focus-visible {
-      outline: 2px solid #0f766e;
-      outline-offset: 2px;
+    if (typeof part.color !== "string" || !AVATAR_COLOR_PATTERN.test(part.color)) {
+      throw new Error("Invalid avatar part color.");
     }
 
-    /* Full-screen game detail view */
-    #game-details-container:empty {
-      display: none;
+    const result = {
+      shape: part.shape,
+      ...vectors,
+      size: part.size.map(Number),
+      color: part.color.toLowerCase(),
+    };
+    if (part.shape === "cylinder") {
+      if (!Number.isInteger(part.radialSegments) || part.radialSegments < 3 || part.radialSegments > 32) {
+        throw new Error("Cylinder radialSegments must be between 3 and 32.");
+      }
+      result.radialSegments = part.radialSegments;
     }
-    #game-details-container:not(:empty) {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      overflow-y: auto;
-      background: #f1f5f9;
-      padding: 24px;
-    }
-    .game-detail-panel {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 12px;
-      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-      overflow: hidden;
-      width: 100%;
-      max-width: 1120px;
-      min-height: calc(100vh - 48px);
-      min-height: calc(100dvh - 48px);
-      margin: 0 auto;
-      display: flex;
-      flex-direction: column;
-      justify-content: center;
-    }
-    .game-detail-hero {
-      display: grid;
-      grid-template-columns: minmax(300px, 520px) 1fr;
-      gap: 28px;
-      padding: 28px;
-      align-items: center;
-    }
-    .game-detail-media {
-      width: 100%;
-      aspect-ratio: 16 / 10;
-      border-radius: 10px;
-      overflow: hidden;
-      background: #0f172a;
-      border: 1px solid #e2e8f0;
-    }
-    .game-detail-media img {
-      display: block;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .game-detail-info {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
-      min-width: 0;
-    }
-    .game-detail-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .game-detail-title {
-      margin: 0;
-      font-size: 28px;
-      font-weight: 700;
-      color: #0f172a;
-      line-height: 1.2;
-    }
-    .game-detail-close {
-      padding: 8px 14px;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      background: #f8fafc;
-      color: #334155;
-      font-size: 13px;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .game-detail-close:hover {
-      background: #e2e8f0;
-    }
-    .game-detail-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .game-stat {
-      background: #f1f5f9;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 10px 14px;
-      min-width: 120px;
-    }
-    .game-stat-label {
-      display: block;
-      font-size: 11px;
-      color: #64748b;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .game-stat-value {
-      display: block;
-      margin-top: 3px;
-      font-size: 14px;
-      font-weight: 700;
-      color: #0f172a;
-    }
-    .game-detail-desc {
-      margin: 0;
-      font-size: 15px;
-      line-height: 1.6;
-      color: #334155;
-    }
-    .game-detail-actions {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      padding-top: 8px;
-    }
-    .game-detail-play {
-      height: 46px;
-      padding: 0 32px;
-      border: none;
-      border-radius: 8px;
-      background: #0084ff;
-      color: #ffffff;
-      font-size: 15px;
-      font-weight: 700;
-      cursor: pointer;
-    }
-    .game-detail-play:hover {
-      background: #006ce6;
-    }
+    return result;
+  });
+  return { version: 1, parts };
+}
 
-    body.theme-dark {
-      color: #e2e8f0;
-      background: #0f172a;
+function validatePosition(value, game) {
+  if (value === undefined || value === null) return null;
+  if (game !== "3d-world" || !value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Position is only supported for the 3D World.");
+  }
+  const position = {};
+  for (const axis of ["x", "y", "z"]) {
+    const coordinate = value[axis];
+    if (typeof coordinate !== "number" || !Number.isFinite(coordinate) || Math.abs(coordinate) > 1_000_000) {
+      throw new Error(`Invalid position coordinate: ${axis}.`);
     }
-    body.theme-dark .topbar {
-      background: #1e293b;
-    }
-    body.theme-dark .brand-balance {
-      color: #f8fafc;
-      background: #0f172a;
-    }
-    body.theme-dark .brand {
-      color: #f8fafc;
-    }
-    body.theme-dark .balances {
-      color: #cbd5e1;
-    }
-    body.theme-dark .intro {
-      color: #94a3b8;
-    }
-    body.theme-dark .gc {
-      border-color: #334155;
-      background-color: #1e293b;
-      box-shadow: 0 4px 12px rgba(2, 6, 23, 0.45);
-    }
-    body.theme-dark .gc .image-container {
-      background-color: #0f172a;
-    }
-    body.theme-dark .gcOptions {
-      border-top-color: #334155;
-      background-color: #172033;
-    }
-    body.theme-dark .gcOptions .more-button {
-      border-color: #475569;
-      background-color: #1e293b;
-      color: #e2e8f0;
-    }
-    body.theme-dark .gcOptions .more-button:hover {
-      background-color: #334155;
-    }
-    body.theme-dark #game-details-container:not(:empty) {
-      background: #0f172a;
-    }
-    body.theme-dark .game-detail-panel {
-      background: #1e293b;
-      border-color: #334155;
-      box-shadow: 0 10px 30px rgba(2, 6, 23, 0.65);
-    }
-    body.theme-dark .game-detail-media {
-      border-color: #334155;
-    }
-    body.theme-dark .game-detail-title,
-    body.theme-dark .game-stat-value {
-      color: #f8fafc;
-    }
-    body.theme-dark .game-detail-close {
-      border-color: #475569;
-      background: #0f172a;
-      color: #e2e8f0;
-    }
-    body.theme-dark .game-detail-close:hover {
-      background: #334155;
-    }
-    body.theme-dark .game-stat {
-      background: #0f172a;
-      border-color: #334155;
-    }
-    body.theme-dark .game-stat-label {
-      color: #94a3b8;
-    }
-    body.theme-dark .game-detail-desc {
-      color: #cbd5e1;
-    }
+    position[axis] = coordinate;
+  }
+  return position;
+}
 
-    @media (max-width: 760px) {
-      #game-details-container:not(:empty) {
-        padding: 12px;
-      }
-      .game-detail-panel {
-        min-height: calc(100vh - 24px);
-        min-height: calc(100dvh - 24px);
-        justify-content: flex-start;
-      }
-      .game-detail-hero {
-        grid-template-columns: 1fr;
-        padding: 18px;
-        gap: 18px;
-      }
-      .game-detail-title {
-        font-size: 22px;
-      }
-      .game-detail-play {
-        width: 100%;
-      }
+function cleanRequiredText(value, maxLength, label) {
+  if (typeof value !== "string" || !value.trim() || Array.from(value).length > maxLength) {
+    throw new Error(`${label} must contain 1-${maxLength} characters.`);
+  }
+  const clean = Array.from(printable(value.trim())).slice(0, maxLength).join("");
+  if (!clean) throw new Error(`${label} cannot be empty.`);
+  return clean;
+}
+
+function validPlayerId(value) {
+  return typeof value === "string" && PLAYER_ID_PATTERN.test(value);
+}
+
+export class PresenceChat {
+  constructor(ctx) {
+    this.ctx = ctx;
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    if (path.startsWith("/api/auth/")) return this.handleAuthRequest(request, path);
+    if (path.startsWith("/api/economy/")) return this.handleEconomyRequest(request, path);
+    const isPlayers = path === "/api/players" || path === "/_presence/players";
+    const isChat = path === "/api/chat";
+    const isPublishedCatalog = path === "/api/published-games";
+    const publishedGameId = path.startsWith("/api/published-games/")
+      ? path.slice("/api/published-games/".length)
+      : null;
+    const isPublishedGame = publishedGameId !== null;
+    const isHealth = path === "/_presence/health" || path === "/health";
+    const isLeave = path === "/_presence/leave";
+    const isHeartbeat = path === "/_presence/heartbeat";
+
+    if (
+      !isPlayers && !isChat && !isPublishedCatalog && !isPublishedGame
+      && !isHealth && !isLeave && !isHeartbeat
+    ) {
+      return jsonResponse(404, { error: "Unknown API endpoint." });
     }
-
-    @media (max-width: 380px) {
-      .brand-balance { gap: 8px; padding-inline: 8px; }
-      .balances { gap: 7px; font-size: 11px; }
-      .balance { gap: 3px; }
-      .balance img { width: 14px; height: 14px; }
-      main { padding-inline: 16px; }
-      .gc { width: 100%; max-width: 300px; }
+    if (request.method === "OPTIONS") return emptyResponse();
+    if (isHealth && request.method === "GET") {
+      return jsonResponse(200, { ok: true, service: "presence" });
     }
-  </style>
-</head>
-<body>
-  <aside style="position: fixed; bottom: 8px; left: 10px; z-index: 9999; line-height: 0;">
-  
-</aside>
-  <header class="topbar">
-    <div class="brand-balance">
-      <a class="brand" href="Home.html">MyCode</a>
-      <div class="balances" aria-label="Player balances">
-        <span class="balance">
-          <img src="../assets/Icons/Credit.png" alt="Credits">
-          <span id="credits-value">0.00$ Credits</span>
-        </span>
-        <span class="balance">
-          <img src="../assets/Icons/Tix.png" alt="Tix">
-          <span id="tix-value">0.00 Tix</span>
-        </span>
-      </div>
-    </div>
-    <div class="topbar-right">
-      <img id="player-icon" class="avatar" alt="Player Icon" width="32" height="32" style="display:none;">
-      <a class="logout workspace-link" href="Workspace.html">Workspace</a>
-      <a class="logout workspace-link" href="More.html">Settings</a>
-      <button class="logout" id="logout" type="button">Logout</button>
-    </div>
-  </header>
-
-  <main>
-    <h1 id="welcome-title">Welcome to MyCode</h1>
-    <p class="intro">Try Playing a Game made by Us</p>
-    <h1>MyCode Games</h1>
-    <div id="mycode-games-list" class="mycode-games-grid"></div>
-    <h1>Community Games</h1>
-    <p id="community-games-status" class="intro" role="status" aria-live="polite">Loading published games…</p>
-    <div id="games-list" class="games-grid"></div>
-    <div id="game-details-container"></div>
-  </main>
-  <footer style="text-align: center; padding: 20px; font-size: 12px; color: #64748b;">
-    <iframe
-    id="versionFrame"
-    src="../assets/Def/VersionImportEmbed.html"
-    style="border: none; overflow: hidden; display: block; width: 0; height: 0;"
-    scrolling="no"
-    title="Version Display"
-  ></iframe>
-
-  <script>
-    window.addEventListener('message', (event) => {
-      if (event.data && event.data.type === 'resizeVersionEmbed') {
-        const frame = document.getElementById('versionFrame');
-        if (frame) {
-          frame.style.width = `${event.data.width}px`;
-          frame.style.height = `${event.data.height}px`;
-        }
-      }
+    if ((isPlayers || isChat) && request.method === "GET") {
+      return isPlayers ? this.getPlayers(url) : this.getMessages(url, request);
+    }
+    if (isPublishedCatalog && request.method === "GET") return this.getPublishedGames();
+    if (isPublishedGame && request.method === "GET") return this.getPublishedGame(publishedGameId);
+    if ((isPlayers || isChat || isLeave || isHeartbeat || isPublishedCatalog) && request.method === "POST") {
+      return this.post(request, path);
+    }
+    return new Response(null, {
+      status: 405,
+      headers: {
+        "Allow": isHealth || isPublishedGame ? "GET, OPTIONS" : "GET, POST, OPTIONS",
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Access-Control-Allow-Headers": "Content-Type, X-Player-Key",
+        "Cache-Control": "no-store",
+      },
     });
-  </script>
-  &copy; 2026 MyCode. All rights reserved.<div style="display: flex;
-        justify-content: flex-end;
-        align-items: baseline;
-        gap: 5px;
-        margin: 32px;">
-      <div>Powered by</div>
-      <svg width="100" height="34" viewBox="0 0 100 34" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M84.7738 21.2478L85.0181 20.4047C85.3094 19.4016 85.201 18.4745 84.7125 17.7932C84.2628 17.1658 83.5136 16.7963 82.6037 16.7533L65.3701 16.5357C65.3167 16.5346 65.2642 16.5211 65.217 16.496C65.1697 16.471 65.1291 16.4352 65.0983 16.3916C65.0681 16.3465 65.0489 16.2951 65.0421 16.2413C65.0354 16.1875 65.0413 16.1329 65.0595 16.0818C65.089 15.9975 65.1427 15.9238 65.2139 15.8696C65.285 15.8154 65.3705 15.7832 65.4598 15.777L82.8531 15.557C84.9164 15.4625 87.1502 13.7929 87.9323 11.7569L88.9242 9.17216C88.9648 9.06287 88.9741 8.94444 88.951 8.83018C87.8248 3.778 83.3035 0 77.8977 0C72.917 0 68.6878 3.20598 67.1709 7.66212C66.1458 6.89481 64.8679 6.54207 63.593 6.67454C61.2035 6.91117 59.2823 8.8298 59.0458 11.2132C58.9851 11.8083 59.0295 12.4094 59.1771 12.9893C55.2737 13.1028 52.1432 16.2921 52.1432 20.2126C52.1437 20.5626 52.1697 20.9121 52.2209 21.2583C52.2321 21.3383 52.2719 21.4115 52.3328 21.4647C52.3938 21.5179 52.4719 21.5475 52.5529 21.548L84.3692 21.5518C84.3722 21.552 84.3751 21.552 84.3781 21.5518C84.4681 21.5503 84.5552 21.5199 84.6264 21.4651C84.6977 21.4104 84.7494 21.3342 84.7738 21.2478Z" fill="#F6821F"></path><path d="M90.5148 9.35962C90.3551 9.35962 90.196 9.36362 90.0375 9.37162C90.012 9.37345 89.9869 9.37893 89.963 9.38789C89.9214 9.40205 89.8839 9.42604 89.8537 9.45781C89.8234 9.48958 89.8014 9.52818 89.7894 9.5703L89.1117 11.9045C88.8204 12.9076 88.9288 13.834 89.4177 14.5152C89.867 15.1434 90.6162 15.5121 91.5261 15.5551L95.1999 15.7751C95.2516 15.7768 95.3022 15.7905 95.3476 15.8151C95.393 15.8397 95.4321 15.8745 95.4617 15.9168C95.4922 15.9621 95.5115 16.0139 95.5183 16.0681C95.525 16.1222 95.5189 16.1772 95.5005 16.2286C95.4709 16.3127 95.4173 16.3863 95.3463 16.4404C95.2753 16.4946 95.19 16.5269 95.1009 16.5334L91.2837 16.7533C89.2111 16.8486 86.9777 18.5174 86.1963 20.5534L85.9206 21.2722C85.909 21.3023 85.9048 21.3346 85.9083 21.3666C85.9117 21.3986 85.9228 21.4294 85.9405 21.4563C85.9582 21.4831 85.9821 21.5055 86.0102 21.5213C86.0382 21.5372 86.0697 21.5462 86.1019 21.5476C86.1054 21.5476 86.1085 21.5476 86.112 21.5476H99.2469C99.3233 21.5483 99.3978 21.524 99.459 21.4785C99.5203 21.4329 99.5648 21.3687 99.586 21.2955C99.8188 20.4674 99.9364 19.6114 99.9355 18.7514C99.9339 13.5648 95.7168 9.35962 90.5148 9.35962Z" fill="#FBAD41"></path><path d="M11.1228 25.4294H13.3636V31.5342H17.2794V33.492H11.1228V25.4294Z" fill="#222222"></path><path d="M19.6002 29.4839V29.4611C19.6002 27.1458 21.4713 25.2679 23.9661 25.2679C26.4609 25.2679 28.3087 27.1226 28.3087 29.4378V29.4611C28.3087 31.7763 26.4372 33.6531 23.9432 33.6531C21.4492 33.6531 19.6002 31.7991 19.6002 29.4839ZM26.0217 29.4839V29.4611C26.0217 28.2992 25.1789 27.2837 23.9432 27.2837C22.7187 27.2837 21.8985 28.2744 21.8985 29.4378V29.4611C21.8985 30.6229 22.7416 31.638 23.9661 31.638C25.2018 31.638 26.0217 30.6473 26.0217 29.4839Z" fill="#222222"></path><path d="M31.0513 29.956V25.429H33.3266V29.9103C33.3266 31.0722 33.9158 31.6264 34.8164 31.6264C35.717 31.6264 36.3061 31.0966 36.3061 29.9677V25.429H38.5818V29.8972C38.5818 32.5005 37.0921 33.6403 34.7934 33.6403C32.4948 33.6403 31.0513 32.4784 31.0513 29.9549" fill="#222222"></path><path d="M42.011 25.4297H45.1295C48.0173 25.4297 49.6919 27.0881 49.6919 29.4146V29.4382C49.6919 31.7642 47.994 33.4923 45.0836 33.4923H42.011V25.4297ZM45.1644 31.5102C46.5046 31.5102 47.3932 30.7743 47.3932 29.4711V29.4483C47.3932 28.1586 46.5046 27.4096 45.1644 27.4096H44.2518V31.511L45.1644 31.5102Z" fill="#222222"></path><path d="M52.9486 25.4294H59.4163V27.3879H55.1894V28.7581H59.0124V30.6125H55.1894V33.492H52.9486V25.4294Z" fill="#222222"></path><path d="M62.5343 25.4294H64.7751V31.5342H68.6909V33.492H62.5343V25.4294Z" fill="#222222"></path><path d="M74.5461 25.3717H76.7054L80.1478 33.492H77.7454L77.1559 32.052H74.037L73.4599 33.492H71.1038L74.5461 25.3717ZM76.5093 30.3131L75.6083 28.0208L74.6956 30.3131H76.5093Z" fill="#222222"></path><path d="M83.0339 25.429H86.8569C88.0934 25.429 88.9474 25.752 89.4903 26.3047C89.9645 26.7655 90.2068 27.3891 90.2068 28.1826V28.2055C90.2068 29.4375 89.5466 30.2554 88.5435 30.6814L90.4725 33.4924H87.8845L86.2561 31.0501H85.2747V33.4924H83.0339V25.429ZM86.7532 29.2996C87.5155 29.2996 87.9548 28.9309 87.9548 28.3434V28.3205C87.9548 27.6869 87.4926 27.3647 86.7412 27.3647H85.2747V29.3011L86.7532 29.2996Z" fill="#222222"></path><path d="M93.4399 25.4294H99.9422V27.3302H95.6578V28.5505H99.5387V30.3131H95.6578V31.5919H100V33.492H93.4399V25.4294Z" fill="#222222"></path><path d="M6.21677 30.4289C5.90298 31.1364 5.24278 31.6376 4.36549 31.6376C3.14062 31.6376 2.29789 30.6241 2.29789 29.4607V29.4374C2.29789 28.2755 3.11771 27.2833 4.34219 27.2833C5.2653 27.2833 5.96823 27.8495 6.26493 28.6198H8.6269C8.24864 26.7008 6.55775 25.2682 4.36549 25.2682C1.87031 25.2682 0 27.1474 0 29.4607V29.4835C0 31.7987 1.8474 33.6538 4.34219 33.6538C6.47619 33.6538 8.14417 32.2759 8.58418 30.4293L6.21677 30.4289Z" fill="#222222"></path></svg>
-    </div>
-  <div class="Footer">
-  
-</div>
-<script src="../assets/Scripts/mobileSupport.js"></script>
-<script src="../assets/Scripts/character.js"></script>
-<script src="../assets/Scripts/User.js"></script>
-  <script>
-    (function () {
-      const STORAGE_KEYS = [
-        "myscript2_avatar",
-        "mycode_avatar_config",
-        "avatar_config",
-        "character_config",
-        "avatar_color",
-        "shirt_color",
-        "skin_color",
-        "pants_color"
-      ];
+  }
 
-      function parseColor(val, fallback) {
-        if (typeof val === "number" && Number.isFinite(val)) return val;
-        if (typeof val === "string" && val.trim()) {
-          const cleaned = val.trim().replace(/^#/, "");
-          const num = parseInt(cleaned, 16);
-          if (!Number.isNaN(num)) return num;
-        }
-        return fallback;
-      }
+  async handleEconomyRequest(request, path) {
+    const origin = request.headers.get("Origin");
+    const sameOrigin = origin && origin === new URL(request.url).origin;
+    if (origin && !sameOrigin && !AUTH_ALLOWED_ORIGINS.has(origin)) {
+      return authJsonResponse(403, { error: "Origin is not allowed." }, request);
+    }
+    if (request.method === "OPTIONS") return authOptionsResponse(request);
 
-      function hasValidParts(p) {
-        return Boolean(p && typeof p === "object" && Array.isArray(p.parts) && p.parts.length > 0);
-      }
+    const user = await this.getAuthenticatedUser(request);
+    if (!user) return authJsonResponse(401, { error: "Not signed in." }, request);
 
-      function getAvatarOptions() {
-        let color = 0x4b7bec;
-        let skinColor = 0xf4c29f;
-        let pantsColor = 0x2d3a4b;
-        let parts = null;
-        let profile = null;
+    const balanceKey = `balance:${user.id}`;
+    const readBalances = async (storage) => {
+      const data = await storage.get(balanceKey);
+      return {
+        credits: Number.isFinite(data?.credits) ? data.credits : 0,
+        tix: Number.isFinite(data?.tix) ? data.tix : 0,
+      };
+    };
 
-        try {
-          const rawSavedProfile = localStorage.getItem("myscript2_avatar");
-          if (rawSavedProfile) {
-            const parsedSavedProfile = JSON.parse(rawSavedProfile);
-            if (hasValidParts(parsedSavedProfile)) {
-              profile = parsedSavedProfile;
-              parts = parsedSavedProfile.parts;
-            }
-          }
-        } catch (_) {}
-
-        for (const key of ["mycode_avatar_config", "avatar_config", "character_config"]) {
-          const raw = localStorage.getItem(key);
-          if (!raw) continue;
-          try {
-            const data = JSON.parse(raw);
-            if (data && typeof data === "object") {
-              color = parseColor(data.shirtColor ?? data.color, color);
-              skinColor = parseColor(data.skinColor, skinColor);
-              pantsColor = parseColor(data.pantsColor, pantsColor);
-              if (hasValidParts(data.parts)) {
-                parts = data.parts;
-              } else if (data.parts && typeof data.parts === "object") {
-                parts = data.parts;
-              }
-
-              if (hasValidParts(data.profile)) {
-                profile = data.profile;
-                parts = data.profile.parts;
-              } else if (hasValidParts(data)) {
-                profile = data;
-                parts = data.parts;
-              }
-              break;
-            }
-          } catch (_) {}
-        }
-
-        return { color, skinColor, pantsColor, parts, profile };
-      }
-
-      function buildAvatarSnapshotDataUrl(opts) {
-        if (!window.THREE || typeof window.THREE.WebGLRenderer !== "function") {
-          return null;
-        }
-
-        const characterApi = window.Character || window.character || window.MyCodeCharacter || null;
-        const builderFn =
-          typeof window.createCharacter === "function"
-            ? window.createCharacter
-            : typeof window.buildAvatarMesh === "function"
-              ? window.buildAvatarMesh
-              : characterApi && typeof characterApi.createCharacter === "function"
-                ? characterApi.createCharacter.bind(characterApi)
-                : characterApi && typeof characterApi.buildAvatarMesh === "function"
-                  ? characterApi.buildAvatarMesh.bind(characterApi)
-                  : null;
-
-        if (!builderFn) return null;
-
-        const size = 128;
-        const renderer = new THREE.WebGLRenderer({
-          antialias: true,
-          alpha: true,
-          preserveDrawingBuffer: true
-        });
-        renderer.setSize(size, size, false);
-
-        const scene = new THREE.Scene();
-        const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
-
-        const ambient = new THREE.AmbientLight(0xffffff, 1.15);
-        const dirLight = new THREE.DirectionalLight(0xffffff, 1.25);
-        dirLight.position.set(2, 4, 3);
-        scene.add(ambient, dirLight);
-
-        const avatarObj = builderFn(opts);
-        const target = avatarObj && avatarObj.mesh ? avatarObj.mesh : avatarObj;
-        if (!target || typeof target.add !== "function") {
-          renderer.dispose();
-          return null;
-        }
-
-        scene.add(target);
-        target.updateMatrixWorld(true);
-
-        const box = new THREE.Box3().setFromObject(target);
-        const center = new THREE.Vector3();
-        const sizeVec = new THREE.Vector3();
-
-        if (!box.isEmpty()) {
-          box.getCenter(center);
-          box.getSize(sizeVec);
-          const maxDim = Math.max(sizeVec.x, sizeVec.y, sizeVec.z, 1);
-          const fovRad = (camera.fov * Math.PI) / 180;
-          const dist = (maxDim / (2 * Math.tan(fovRad / 2))) * 1.45;
-          camera.position.set(center.x, center.y, center.z + dist);
-          camera.lookAt(center.x, center.y, center.z);
-        } else {
-          camera.position.set(0, 1.4, 5.5);
-          camera.lookAt(0, 1.1, 0);
-        }
-
-        renderer.render(scene, camera);
-
-        let dataUrl = null;
-        try {
-          dataUrl = renderer.domElement.toDataURL("image/png");
-        } catch (_) {}
-
-        renderer.dispose();
-        return dataUrl;
-      }
-
-      function refreshPlayerIcon() {
-        const img = document.getElementById("player-icon");
-        if (!img) return false;
-
-        const opts = getAvatarOptions();
-        const dataUrl = buildAvatarSnapshotDataUrl(opts);
-
-        if (dataUrl) {
-          img.src = dataUrl;
-          img.style.display = "inline-block";
-          return true;
-        }
-
-        const hexColor = "#" + ((opts.color >>> 0) & 0xffffff).toString(16).padStart(6, "0");
-        img.style.backgroundColor = hexColor;
-        img.style.display = "inline-block";
-        return false;
-      }
-
-      window.getAvatarOptions = getAvatarOptions;
-      window.refreshPlayerIcon = refreshPlayerIcon;
-
-      let tries = 0;
-      function initialLoad() {
-        tries += 1;
-        if (!refreshPlayerIcon() && tries < 60) {
-          setTimeout(initialLoad, 100);
-        }
-      }
-
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initialLoad, { once: true });
-      } else {
-        initialLoad();
-      }
-
-      window.addEventListener("storage", (event) => {
-        if (!event.key || STORAGE_KEYS.includes(event.key)) {
-          refreshPlayerIcon();
-        }
-      });
-
-      window.addEventListener("focus", () => {
-        refreshPlayerIcon();
-      });
-
-      window.addEventListener("mycode:avatarUpdated", () => {
-        refreshPlayerIcon();
-      });
-
-      if (window.MobileSupport && typeof window.MobileSupport.isMobile === "function") {
-        console.log(window.MobileSupport.isMobile() ? "Running on mobile" : "Running on computer");
-      }
-
-      window.addEventListener("mobileSupport:change", (event) => {
-        console.log("Device state updated:", event.detail);
-      });
-    })();
-  </script>
-  <script>
-    const FALLBACK_GAME_ICON = "../assets/Icons/3DGame.png";
-
-    const MYCODE_GAMES = [
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "3D Game",
-        gameName: "3D Game",
-        gameLink: "Html.html",
-        genre: "3D Action",
-        status: "Playable",
-        controls: "WASD + Mouse",
-        description: "Jump into an interactive 3D world built for MyCode. Explore the space, test movement, and jump straight into gameplay."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "3D Game Maker",
-        gameName: "3D Game Maker",
-        gameLink: "3DGame-Maker-Home.html",
-        genre: "Creation Studio",
-        status: "Playable",
-        controls: "Click + Keyboard",
-        description: "Manage and launch your MyCode 3D projects before opening the studio workspace."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "3D Game Studio",
-        gameName: "3D Game Studio",
-        gameLink: "3DGame-Maker.html",
-        genre: "3D Editor",
-        status: "Playable",
-        controls: "Mouse + Shortcuts",
-        description: "Build scenes with blocks, shapes, physics, scripts, and custom R6 avatars inside the 3D Game Maker studio."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "Convert",
-        gameName: "Convert",
-        gameLink: "Convert.html",
-        genre: "Utility",
-        status: "Playable",
-        controls: "Click + Input",
-        description: "Launch the Convert tool in MyCode to transform and process formats quickly."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGame.png",
-        altText: "Count Sub",
-        gameName: "Count Sub",
-        gameLink: "Count Sub.html",
-        genre: "Utility",
-        status: "Playable",
-        controls: "Click + Input",
-        description: "Open Count Sub to run quick counting and text/substring calculations."
-      },
-      {
-        imageSrc: "../assets/Icons/3DGameMaker.png",
-        altText: "More",
-        gameName: "More",
-        gameLink: "More.html",
-        genre: "Directory",
-        status: "Playable",
-        controls: "Click",
-        description: "Browse additional MyCode pages, tools, and extras."
-      }
-    ];
-
-    const COMMUNITY_GAMES = [];
-    const ALL_GAMES = [...MYCODE_GAMES, ...COMMUNITY_GAMES];
-
-    const currentUrl = new URL(window.location.href);
-    if (!currentUrl.searchParams.has("checks.games")) {
-      currentUrl.searchParams.set("checks.games", "true");
-      window.history.replaceState({}, "", currentUrl.toString());
+    if (path === "/api/economy/balance" && request.method === "GET") {
+      return authJsonResponse(200, await readBalances(this.ctx.storage), request);
     }
 
-    function buildGameUrl(baseHref, username) {
-      const targetUrl = new URL(baseHref, window.location.href);
-      if (username) {
-        targetUrl.searchParams.set("username12", username);
+    if (request.method !== "POST") {
+      return authJsonResponse(405, { error: "Method not allowed." }, request);
+    }
+
+    let payload;
+    try {
+      payload = await readJson(request);
+    } catch (error) {
+      return authJsonResponse(400, { error: `Invalid request: ${error.message}` }, request);
+    }
+
+    if (path === "/api/economy/demo-buy") {
+      const allowed = new Set([100, 500, 1500, 5000]);
+      const add = Number(payload.credits);
+      if (!allowed.has(add)) {
+        return authJsonResponse(400, { error: "Invalid credit pack." }, request);
       }
-      return targetUrl.toString();
+      const updated = await this.ctx.storage.transaction(async (storage) => {
+        const b = await readBalances(storage);
+        b.credits = Math.round((b.credits + add) * 100) / 100;
+        await storage.put(balanceKey, b);
+        return b;
+      });
+      return authJsonResponse(200, updated, request);
     }
 
-    function clearGameQueryParams() {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.delete("game");
-      nextUrl.searchParams.delete("gameLink");
-      window.history.replaceState({}, "", nextUrl.toString());
+    if (path === "/api/economy/convert") {
+      const amount = Number(payload.credits);
+      if (!Number.isFinite(amount) || amount < 100) {
+        return authJsonResponse(400, { error: "Enter at least 100 Credits (100 Credits = 1 Tix)." }, request);
+      }
+      const result = await this.ctx.storage.transaction(async (storage) => {
+        const b = await readBalances(storage);
+        if (amount > b.credits) return { error: "Not enough Credits." };
+        b.credits = Math.round((b.credits - amount) * 100) / 100;
+        b.tix = Math.round((b.tix + amount / 100) * 100) / 100;
+        await storage.put(balanceKey, b);
+        return b;
+      });
+      if (result.error) return authJsonResponse(400, { error: result.error }, request);
+      return authJsonResponse(200, result, request);
     }
 
-    function closeGameDetails() {
-      const detailsContainer = document.getElementById("game-details-container");
-      detailsContainer.innerHTML = "";
-      document.body.style.overflow = "";
-      clearGameQueryParams();
+    return authJsonResponse(404, { error: "Unknown economy endpoint." }, request);
+  }
+
+  async handleAuthRequest(request, path) {
+    const origin = request.headers.get("Origin");
+    const sameOrigin = origin && origin === new URL(request.url).origin;
+    if (origin && !sameOrigin && !AUTH_ALLOWED_ORIGINS.has(origin)) {
+      return authJsonResponse(403, { error: "Origin is not allowed." }, request);
+    }
+    if (request.method === "OPTIONS") return authOptionsResponse(request);
+    if (!["/api/auth/register", "/api/auth/login", "/api/auth/me", "/api/auth/logout"].includes(path)) {
+      return authJsonResponse(404, { error: "Unknown auth endpoint." }, request);
+    }
+    if (path === "/api/auth/me" && request.method === "GET") {
+      const user = await this.getAuthenticatedUser(request);
+      if (!user) return authJsonResponse(401, { error: "Not signed in." }, request);
+      return authJsonResponse(200, { user: publicUser(user) }, request);
+    }
+    if (request.method !== "POST") {
+      return authJsonResponse(405, { error: "Method not allowed." }, request);
+    }
+    let payload;
+    try {
+      payload = await readJson(request);
+    } catch (error) {
+      return authJsonResponse(400, { error: `Invalid request: ${error.message}` }, request);
+    }
+    if (path === "/api/auth/register") return this.registerUser(payload, request);
+    if (path === "/api/auth/login") return this.loginUser(payload, request);
+    return this.logoutUser(request);
+  }
+
+  async registerUser(payload, request) {
+    const username = typeof payload.username === "string" ? payload.username.trim() : "";
+    const password = payload.password;
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
+      return authJsonResponse(400, { error: "Username must be 3-32 letters, numbers, dots, underscores, or hyphens." }, request);
+    }
+    if (typeof password !== "string" || Array.from(password).length < 8 || Array.from(password).length > 128) {
+      return authJsonResponse(400, { error: "Password must be 8-128 characters." }, request);
+    }
+    if (await this.authRateLimited(request, "register", 5, 60 * 60 * 1000)) {
+      return authJsonResponse(429, { error: "Too many registration attempts. Try again later." }, request);
     }
 
-    function moreAboutGame(gameDataOrName, gameLinkFallback) {
-      const detailsContainer = document.getElementById("game-details-container");
-      detailsContainer.innerHTML = "";
-      document.body.style.overflow = "hidden";
+    const salt = randomToken().slice(0, 32);
+    const passwordHash = await derivePasswordHash(password, salt);
+    const user = {
+      id: crypto.randomUUID(),
+      username,
+      salt,
+      passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+    const usernameKey = `username:${username.toLowerCase()}`;
+    const registered = await this.ctx.storage.transaction(async (storage) => {
+      if (await storage.get(usernameKey)) return false;
+      await storage.put(usernameKey, user.id);
+      await storage.put(`user:${user.id}`, user);
+      return true;
+    });
+    if (!registered) return authJsonResponse(409, { error: "Username is already registered." }, request);
+    const token = await this.createSession(user);
+    return authJsonResponse(
+      201,
+      { user: publicUser(user) },
+      request,
+      authCookie(request, token, AUTH_SESSION_TTL_MS / 1000),
+    );
+  }
 
-      const matchedGame = typeof gameDataOrName === "object" && gameDataOrName !== null
-        ? gameDataOrName
-        : ALL_GAMES.find(
-            (g) => g.gameName === gameDataOrName || g.gameLink === gameLinkFallback
-          ) || {
-            imageSrc: FALLBACK_GAME_ICON,
-            altText: gameDataOrName || "Game",
-            gameName: gameDataOrName || "Game Details",
-            gameLink: gameLinkFallback || "Html.html",
-            genre: "Arcade",
-            status: "Playable",
-            controls: "Keyboard / Mouse",
-            description: "Launch this MyCode game to start playing."
-          };
+  async loginUser(payload, request) {
+    const username = typeof payload.username === "string" ? payload.username.trim() : "";
+    const password = payload.password;
+    if (!/^[A-Za-z0-9._-]{3,32}$/.test(username) || typeof password !== "string" || password.length > 128) {
+      return authJsonResponse(401, { error: "Invalid username or password." }, request);
+    }
+    if (await this.authRateLimited(request, "login", 10, 60 * 1000)) {
+      return authJsonResponse(429, { error: "Too many sign-in attempts. Try again shortly." }, request);
+    }
+    const userId = await this.ctx.storage.get(`username:${username.toLowerCase()}`);
+    const user = userId ? await this.ctx.storage.get(`user:${userId}`) : null;
+    const salt = user?.salt || "00000000000000000000000000000000";
+    const candidateHash = await derivePasswordHash(password, salt);
+    if (!user || !hashesMatch(candidateHash, user.passwordHash)) {
+      return authJsonResponse(401, { error: "Invalid username or password." }, request);
+    }
+    const token = await this.createSession(user);
+    return authJsonResponse(
+      200,
+      { user: publicUser(user) },
+      request,
+      authCookie(request, token, AUTH_SESSION_TTL_MS / 1000),
+    );
+  }
 
-      const panel = document.createElement("section");
-      panel.className = "game-detail-panel";
-      panel.setAttribute("aria-label", `${matchedGame.gameName} details`);
+  async logoutUser(request) {
+    const token = this.getCookie(request, AUTH_COOKIE_NAME);
+    if (token) await this.ctx.storage.delete(`session:${await sha256Hex(token)}`);
+    return authJsonResponse(
+      200,
+      { ok: true },
+      request,
+      `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`,
+    );
+  }
 
-      const hero = document.createElement("div");
-      hero.className = "game-detail-hero";
+  async createSession(user) {
+    const token = randomToken();
+    const tokenHash = await sha256Hex(token);
+    await this.ctx.storage.put(`session:${tokenHash}`, {
+      userId: user.id,
+      expiresAt: Date.now() + AUTH_SESSION_TTL_MS,
+    });
+    return token;
+  }
 
-      const media = document.createElement("div");
-      media.className = "game-detail-media";
-      const thumb = document.createElement("img");
-      thumb.src = matchedGame.imageSrc || FALLBACK_GAME_ICON;
-      thumb.alt = matchedGame.altText;
-      thumb.addEventListener("error", () => {
-        if (thumb.src !== new URL(FALLBACK_GAME_ICON, window.location.href).href) {
-          thumb.src = FALLBACK_GAME_ICON;
+  async authRateLimited(request, action, limit, windowMs) {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const key = `auth-rate:${action}:${await sha256Hex(ip)}`;
+    return this.ctx.storage.transaction(async (storage) => {
+      const now = Date.now();
+      let counter = await storage.get(key);
+      if (!counter || now - counter.windowStartedAt >= windowMs) {
+        counter = { count: 0, windowStartedAt: now };
+      }
+      if (counter.count >= limit) return true;
+      counter.count += 1;
+      await storage.put(key, counter);
+      return false;
+    });
+  }
+
+  async getAuthenticatedUser(request) {
+    const token = this.getCookie(request, AUTH_COOKIE_NAME);
+    if (!token) return null;
+    const sessionKey = `session:${await sha256Hex(token)}`;
+    const session = await this.ctx.storage.get(sessionKey);
+    if (!session || session.expiresAt <= Date.now()) {
+      if (session) await this.ctx.storage.delete(sessionKey);
+      return null;
+    }
+    return this.ctx.storage.get(`user:${session.userId}`);
+  }
+
+  getCookie(request, name) {
+    const prefix = `${name}=`;
+    const cookie = (request.headers.get("Cookie") || "")
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(prefix));
+    return cookie ? cookie.slice(prefix.length) : "";
+  }
+
+  async getPlayers(url) {
+    const game = url.searchParams.get("game");
+    if (game !== null && !validGame(game)) return jsonResponse(400, { error: "Invalid game id." });
+
+    const players = await this.ctx.storage.transaction(async (storage) => {
+      const state = (await storage.get(STATE_KEY)) || initialState();
+      const now = Date.now();
+      const activePlayers = state.players.filter((player) => now - player.lastSeen <= PRESENCE_TTL_MS);
+      if (activePlayers.length !== state.players.length) {
+        state.players = activePlayers;
+        await storage.put(STATE_KEY, state);
+      }
+      return activePlayers
+        .filter((player) => game === null || player.game === game)
+        .map(({ lastSeen, playerKeyHash, ...player }) => player);
+    });
+    return jsonResponse(200, { players });
+  }
+
+  async getMessages(url, request) {
+    const game = url.searchParams.get("game") ?? "3d-world";
+    const scope = url.searchParams.get("scope") ?? "game";
+    const server = url.searchParams.get("server") ?? "main";
+    const afterValue = url.searchParams.get("after") ?? "0";
+    const beforeValue = url.searchParams.get("before");
+    const limitValue = url.searchParams.get("limit") ?? String(MAX_CHAT_HISTORY);
+    const playerId = url.searchParams.get("playerId");
+    const playerKey = request.headers.get("X-Player-Key") || "";
+    if (
+      !validGame(game)
+      || !["server", "game", "platform"].includes(scope)
+      || !SERVER_PATTERN.test(server)
+      || !/^[+-]?\d+$/.test(afterValue)
+      || (beforeValue !== null && !/^[+-]?\d+$/.test(beforeValue))
+      || !/^\d+$/.test(limitValue)
+      || (playerId !== null && !validPlayerId(playerId))
+      || (playerKey !== "" && !PLAYER_KEY_PATTERN.test(playerKey))
+    ) {
+      return jsonResponse(400, { error: "Invalid chat query." });
+    }
+    const after = Number(afterValue);
+    const before = beforeValue === null ? null : Number(beforeValue);
+    const limit = Number(limitValue);
+    if (
+      !Number.isSafeInteger(after) || after < 0
+      || (before !== null && (!Number.isSafeInteger(before) || before < 1))
+      || !Number.isSafeInteger(limit) || limit < 1 || limit > MAX_CHAT_HISTORY
+      || (before !== null && after !== 0)
+    ) {
+      return jsonResponse(400, { error: "Invalid chat query." });
+    }
+    const state = (await this.ctx.storage.get(STATE_KEY)) || initialState();
+    const playerKeyHash = playerKey ? await sha256Hex(playerKey) : null;
+    const authenticatedPlayer = playerKeyHash && playerId
+      ? state.players.find((player) => (
+        player.id === playerId
+        && player.playerKeyHash
+        && hashesMatch(playerKeyHash, player.playerKeyHash)
+        && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+      ))
+      : null;
+    const matchesScope = (message) => {
+      const messageScope = message.scope ?? "game";
+      if (messageScope !== scope) return false;
+      if (scope === "platform") return true;
+      if (message.game !== game) return false;
+      return scope !== "server" || (message.server ?? "main") === server;
+    };
+    let messages = state.messages.filter((message) => {
+      if (!matchesScope(message)) return false;
+      if (message.recipientId) {
+        const isSender = authenticatedPlayer
+          && message.playerId === authenticatedPlayer.id
+          && message.senderKeyHash === playerKeyHash;
+        const isRecipient = authenticatedPlayer
+          && message.recipientId === authenticatedPlayer.id
+          && message.recipientKeyHash === playerKeyHash;
+        if (!isSender && !isRecipient) return false;
+      }
+      if (before !== null) return message.sequence < before;
+      return message.sequence > after;
+    });
+    if (before !== null || url.searchParams.get("latest") === "1") {
+      messages = messages.slice(-limit);
+    } else {
+      messages = messages.slice(0, limit);
+    }
+    return jsonResponse(200, { messages });
+  }
+
+  async post(request, path) {
+    let payload;
+    try {
+      payload = await readJson(
+        request,
+        path === "/api/published-games" ? MAX_PUBLISHED_GAME_BYTES : MAX_BODY_BYTES,
+      );
+    } catch (error) {
+      return jsonResponse(400, { error: `Invalid request: ${error.message}` });
+    }
+
+    if (path === "/api/chat") return this.postChat(payload);
+    if (path === "/api/published-games") return this.publishGame(request, payload);
+    return this.postPlayer(payload, path);
+  }
+
+  async getPublishedGames() {
+    const catalog = (await this.ctx.storage.get(PUBLISHED_CATALOG_KEY)) || [];
+    return jsonResponse(200, { games: catalog });
+  }
+
+  async getPublishedGame(id) {
+    if (!PUBLISHED_ID_PATTERN.test(id)) return jsonResponse(400, { error: "Invalid game id." });
+    const game = await this.ctx.storage.get(`published-game:${id}`);
+    if (!game) return jsonResponse(404, { error: "Published game not found." });
+    return jsonResponse(200, { game });
+  }
+
+  async publishGame(request, payload) {
+    const user = await this.getAuthenticatedUser(request);
+    if (!user) return authJsonResponse(401, { error: "Sign in before publishing a game." }, request);
+    const project = payload.project;
+    if (
+      !project || typeof project !== "object" || Array.isArray(project)
+      || !project.scene || typeof project.scene !== "object" || Array.isArray(project.scene)
+      || project.scene.version !== 1 || !Array.isArray(project.scene.items)
+      || project.scene.items.length > 1000
+      || (project.scene.scripts !== undefined && !Array.isArray(project.scene.scripts))
+    ) {
+      return jsonResponse(400, { error: "A version 1 Studio project is required." });
+    }
+
+    let name;
+    try {
+      name = cleanRequiredText(payload.name, 60, "Game name");
+    } catch (error) {
+      return jsonResponse(400, { error: error.message });
+    }
+    const author = user.username;
+    const description = typeof payload.description === "string"
+      ? printable(payload.description.trim()).slice(0, 500)
+      : "";
+    const sourceProjectId = typeof payload.sourceProjectId === "string"
+      ? payload.sourceProjectId.slice(0, 80)
+      : "";
+    const id = crypto.randomUUID();
+    const timestamp = new Date().toISOString();
+    const game = {
+      id,
+      name,
+      description,
+      author,
+      sourceProjectId,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      scene: project.scene,
+    };
+    if (new TextEncoder().encode(JSON.stringify(game)).byteLength > MAX_PUBLISHED_GAME_BYTES) {
+      return jsonResponse(413, { error: "Published game must be smaller than 512 KB." });
+    }
+
+    const metadata = {
+      id,
+      name,
+      description,
+      author,
+      createdAt: timestamp,
+      updatedAt: timestamp,
+    };
+    const stored = await this.ctx.storage.transaction(async (storage) => {
+      const catalog = (await storage.get(PUBLISHED_CATALOG_KEY)) || [];
+      if (catalog.length >= MAX_PUBLISHED_GAMES) return false;
+      catalog.unshift(metadata);
+      await storage.put(PUBLISHED_CATALOG_KEY, catalog);
+      await storage.put(`published-game:${id}`, game);
+      return true;
+    });
+    if (!stored) return jsonResponse(429, { error: "The public game catalog is full." });
+    return jsonResponse(201, { game: metadata });
+  }
+
+  async postPlayer(payload, path) {
+    const playerId = payload.id;
+    if (!validPlayerId(playerId)) return jsonResponse(400, { error: "Invalid player id." });
+    if (payload.playerKey !== undefined && (
+      typeof payload.playerKey !== "string" || !PLAYER_KEY_PATTERN.test(payload.playerKey)
+    )) {
+      return jsonResponse(400, { error: "Invalid player key." });
+    }
+    const playerKeyHash = payload.playerKey ? await sha256Hex(payload.playerKey) : null;
+    const action = payload.action || "heartbeat";
+    if (action === "leave" || path === "/_presence/leave") {
+      const removed = await this.ctx.storage.transaction(async (storage) => {
+        const state = (await storage.get(STATE_KEY)) || initialState();
+        const player = state.players.find((entry) => entry.id === playerId);
+        if (
+          player?.playerKeyHash
+          && (!playerKeyHash || !hashesMatch(playerKeyHash, player.playerKeyHash))
+        ) return false;
+        state.players = state.players.filter((player) => player.id !== playerId);
+        await storage.put(STATE_KEY, state);
+        return true;
+      });
+      if (!removed) return jsonResponse(403, { error: "Player session key does not match." });
+      return jsonResponse(200, { ok: true });
+    }
+    if (action !== "heartbeat") {
+      return jsonResponse(400, { error: "Action must be heartbeat or leave." });
+    }
+
+    let name;
+    try {
+      name = cleanRequiredText(payload.name, 40, "Player name");
+    } catch (error) {
+      return jsonResponse(400, { error: error.message });
+    }
+    const game = payload.game;
+    if (!validGame(game)) return jsonResponse(400, { error: "Invalid game id." });
+    const server = payload.server ?? "main";
+    if (typeof server !== "string" || !SERVER_PATTERN.test(server)) {
+      return jsonResponse(400, { error: "Invalid game server id." });
+    }
+
+    let position;
+    let avatar;
+    try {
+      position = validatePosition(payload.position, game);
+      avatar = validateAvatar(payload.avatar);
+    } catch (error) {
+      return jsonResponse(400, { error: error.message });
+    }
+
+    const updated = await this.ctx.storage.transaction(async (storage) => {
+      const state = (await storage.get(STATE_KEY)) || initialState();
+      const index = state.players.findIndex((entry) => entry.id === playerId);
+      const existing = index === -1 ? null : state.players[index];
+      if (
+        existing?.playerKeyHash
+        && playerKeyHash
+        && !hashesMatch(playerKeyHash, existing.playerKeyHash)
+      ) return false;
+      const player = {
+        id: playerId,
+        name,
+        game,
+        server,
+        position,
+        avatar,
+        ...(playerKeyHash || existing?.playerKeyHash
+          ? { playerKeyHash: playerKeyHash || existing.playerKeyHash }
+          : {}),
+        lastSeen: Date.now(),
+      };
+      if (index === -1) state.players.push(player);
+      else state.players[index] = player;
+      state.players = state.players.filter((entry) => Date.now() - entry.lastSeen <= PRESENCE_TTL_MS);
+      await storage.put(STATE_KEY, state);
+      return true;
+    });
+    if (!updated) return jsonResponse(403, { error: "Player session key does not match." });
+    return jsonResponse(200, { ok: true });
+  }
+
+  async postChat(payload) {
+    if (!validPlayerId(payload.id)) return jsonResponse(400, { error: "Invalid player id." });
+
+    let name;
+    let text;
+    try {
+      name = cleanRequiredText(payload.name, 40, "Player name");
+      text = cleanRequiredText(payload.text, 240, "Chat message");
+    } catch (error) {
+      return jsonResponse(400, { error: error.message });
+    }
+    if (!validGame(payload.game)) return jsonResponse(400, { error: "Invalid game id." });
+    const kind = payload.kind === undefined ? "chat" : payload.kind;
+    if (kind !== "chat" && kind !== "death") {
+      return jsonResponse(400, { error: "Invalid chat message type." });
+    }
+    const scope = payload.scope ?? "game";
+    const server = payload.server ?? "main";
+    const recipientId = payload.recipientId;
+    if (payload.playerKey !== undefined && (
+      typeof payload.playerKey !== "string" || !PLAYER_KEY_PATTERN.test(payload.playerKey)
+    )) {
+      return jsonResponse(400, { error: "Invalid player key." });
+    }
+    if (
+      !["server", "game", "platform"].includes(scope)
+      || typeof server !== "string" || !SERVER_PATTERN.test(server)
+      || (recipientId !== undefined && (!validPlayerId(recipientId) || recipientId === payload.id))
+    ) {
+      return jsonResponse(400, { error: "Invalid chat destination." });
+    }
+
+    const result = await this.ctx.storage.transaction(async (storage) => {
+      const state = (await storage.get(STATE_KEY)) || initialState();
+      let recipient = null;
+      let sender = null;
+      if (recipientId) {
+        const playerKeyHash = payload.playerKey ? await sha256Hex(payload.playerKey) : null;
+        sender = state.players.find((player) => (
+          player.id === payload.id
+          && player.playerKeyHash
+          && playerKeyHash
+          && hashesMatch(playerKeyHash, player.playerKeyHash)
+          && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+        ));
+        if (!sender) {
+          return { error: "A valid player session is required to send a whisper.", status: 403 };
         }
-      });
-      media.appendChild(thumb);
-
-      const info = document.createElement("div");
-      info.className = "game-detail-info";
-
-      const header = document.createElement("div");
-      header.className = "game-detail-header";
-
-      const title = document.createElement("h2");
-      title.className = "game-detail-title";
-      title.textContent = matchedGame.gameName;
-
-      const closeBtn = document.createElement("button");
-      closeBtn.type = "button";
-      closeBtn.className = "game-detail-close";
-      closeBtn.textContent = "Back";
-      closeBtn.addEventListener("click", closeGameDetails);
-
-      header.append(title, closeBtn);
-
-      const meta = document.createElement("div");
-      meta.className = "game-detail-meta";
-
-      const stats = [
-        { label: "Genre", value: matchedGame.genre },
-        { label: "Status", value: matchedGame.status },
-        { label: "Controls", value: matchedGame.controls }
-      ];
-
-      for (const item of stats) {
-        const statBox = document.createElement("div");
-        statBox.className = "game-stat";
-
-        const statLabel = document.createElement("span");
-        statLabel.className = "game-stat-label";
-        statLabel.textContent = item.label;
-
-        const statValue = document.createElement("span");
-        statValue.className = "game-stat-value";
-        statValue.textContent = item.value;
-
-        statBox.append(statLabel, statValue);
-        meta.appendChild(statBox);
-      }
-
-      const desc = document.createElement("p");
-      desc.className = "game-detail-desc";
-      desc.textContent = matchedGame.description;
-
-      const actions = document.createElement("div");
-      actions.className = "game-detail-actions";
-
-      const playBtn = document.createElement("button");
-      playBtn.type = "button";
-      playBtn.className = "game-detail-play";
-      playBtn.textContent = "Play";
-      playBtn.addEventListener("click", () => {
-        const username = localStorage.getItem("current_user") || "";
-        window.location.href = buildGameUrl(matchedGame.gameLink, username);
-      });
-
-      actions.appendChild(playBtn);
-      info.append(header, meta, desc, actions);
-      hero.append(media, info);
-      panel.appendChild(hero);
-      detailsContainer.appendChild(panel);
-      detailsContainer.scrollTop = 0;
-    }
-
-    function createGameContainer(game) {
-      const gameContainer = document.createElement("div");
-      gameContainer.className = "gc";
-
-      const imageContainer = document.createElement("div");
-      imageContainer.className = "image-container";
-
-      const gameImage = document.createElement("img");
-      gameImage.src = game.imageSrc || FALLBACK_GAME_ICON;
-      gameImage.alt = game.altText;
-      gameImage.addEventListener("error", () => {
-        if (gameImage.src !== new URL(FALLBACK_GAME_ICON, window.location.href).href) {
-          gameImage.src = FALLBACK_GAME_ICON;
+        recipient = state.players.find((player) => (
+          player.id === recipientId
+          && player.playerKeyHash
+          && Date.now() - player.lastSeen <= PRESENCE_TTL_MS
+          && (
+            scope === "platform"
+            || (player.game === payload.game && (scope !== "server" || (player.server ?? "main") === server))
+          )
+        ));
+        if (!recipient) {
+          return { error: "That player is no longer available in this chat.", status: 404 };
         }
-      });
-
-      imageContainer.appendChild(gameImage);
-      gameContainer.appendChild(imageContainer);
-
-      const gcOptions = document.createElement("div");
-      gcOptions.className = "gcOptions";
-
-      const moreButton = document.createElement("button");
-      moreButton.className = "more-button";
-      moreButton.type = "button";
-      moreButton.textContent = "More";
-
-      moreButton.addEventListener("click", () => {
-        const nextUrl = new URL(window.location.href);
-        nextUrl.searchParams.set("checks.games", "true");
-        nextUrl.searchParams.set("game", game.gameName);
-        nextUrl.searchParams.set("gameLink", game.gameLink);
-        window.history.pushState({}, "", nextUrl.toString());
-        moreAboutGame(game);
-      });
-
-      const gameLinkElement = document.createElement("a");
-      gameLinkElement.className = "game-link";
-      gameLinkElement.href = game.gameLink;
-      gameLinkElement.textContent = game.gameName;
-      gameLinkElement.title = game.gameName;
-      gameLinkElement.addEventListener("click", (event) => {
-        event.preventDefault();
-        const username = localStorage.getItem("current_user") || "";
-        window.location.href = buildGameUrl(game.gameLink, username);
-      });
-
-      gcOptions.append(moreButton, gameLinkElement);
-      gameContainer.appendChild(gcOptions);
-
-      return gameContainer;
-    }
-
-    const mycodeGamesList = document.getElementById("mycode-games-list");
-    mycodeGamesList.append(...MYCODE_GAMES.map(createGameContainer));
-
-    const gamesList = document.getElementById("games-list");
-    gamesList.append(...COMMUNITY_GAMES.map(createGameContainer));
-
-    async function loadCommunityGames() {
-      const status = document.getElementById("community-games-status");
-      try {
-        const response = await fetch("https://mycode.mycode-web.workers.dev/api/published-games", { cache: "no-store" });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);
-        if (!Array.isArray(data.games)) throw new Error("The published-games response is invalid.");
-        const games = data.games.map(game => ({
-          imageSrc: FALLBACK_GAME_ICON,
-          altText: game.name || "Published game",
-          gameName: game.name || "Untitled game",
-          gameLink: `Publish.html?game=${encodeURIComponent(game.id)}`,
-          genre: "Community game",
-          status: "Published",
-          controls: "Open in Studio",
-          description: game.description || `Published by ${game.author || "a MyCode creator"}.`
-        }));
-        COMMUNITY_GAMES.push(...games);
-        ALL_GAMES.push(...games);
-        gamesList.replaceChildren(...games.map(createGameContainer));
-        status.textContent = games.length ? `${games.length} published game${games.length === 1 ? "" : "s"}.` : "No community games published yet.";
-      } catch (error) {
-        status.textContent = `Could not load community games: ${error.message}`;
       }
-    }
-
-    function syncDetailViewWithUrl() {
-      const params = new URLSearchParams(window.location.search);
-      if (params.has("game")) {
-        moreAboutGame(params.get("game"), params.get("gameLink") || "Html.html");
-      } else {
-        const detailsContainer = document.getElementById("game-details-container");
-        detailsContainer.innerHTML = "";
-        document.body.style.overflow = "";
+      const entry = {
+        sequence: state.nextSequence,
+        playerId: payload.id,
+        name,
+        game: payload.game,
+        scope,
+        server,
+        text,
+        kind,
+        timestamp: Date.now() / 1000,
+      };
+      if (recipient) {
+        entry.recipientId = recipient.id;
+        entry.recipientName = recipient.name;
+        entry.senderKeyHash = sender.playerKeyHash;
+        entry.recipientKeyHash = recipient.playerKeyHash;
       }
-    }
-
-    syncDetailViewWithUrl();
-    window.addEventListener("popstate", syncDetailViewWithUrl);
-    loadCommunityGames();
-
-    (() => {
-      const username = localStorage.getItem("current_user") || "";
-      if (username) {
-        document.getElementById("welcome-title").textContent = `Welcome to MyCode, ${username}`;
+      state.nextSequence += 1;
+      state.messages.push(entry);
+      if (state.messages.length > MAX_CHAT_HISTORY) {
+        state.messages.splice(0, state.messages.length - MAX_CHAT_HISTORY);
       }
-      window.User.GetUser().then((user) => {
-        if (!user) {
-          localStorage.removeItem("current_user");
-          return;
-        }
-        localStorage.setItem("current_user", user.username);
-        document.getElementById("welcome-title").textContent = `Welcome to MyCode, ${user.username}`;
-      }).catch((error) => {
-        console.error("Could not load signed-in user:", error);
-      });
+      await storage.put(STATE_KEY, state);
+      return { message: entry };
+    });
+    if (result.error) return jsonResponse(result.status, { error: result.error });
+    return jsonResponse(200, { message: result.message });
+  }
+}
 
-      const credits = Number.parseFloat(localStorage.getItem("credits") || "0");
-      const tix = Number.parseFloat(localStorage.getItem("tix") || "0");
-      document.getElementById("credits-value").textContent =
-        `${Number.isFinite(credits) ? credits.toFixed(2) : "0.00"}$ Credits`;
-      document.getElementById("tix-value").textContent =
-        `${Number.isFinite(tix) ? tix.toFixed(2) : "0.00"} Tix`;
+const API_PATHS = new Set([
+  "/api/players",
+  "/api/chat",
+  "/_presence/players",
+  "/_presence/heartbeat",
+  "/_presence/leave",
+  "/_presence/health",
+  "/health",
+]);
+const isPublishedGamePath = (path) => /^\/api\/published-games\/[^/]+$/.test(path);
 
-      document.getElementById("logout").addEventListener("click", async () => {
-        try {
-          await window.User.Logout();
-          localStorage.removeItem("session_token");
-          localStorage.removeItem("current_user");
-          const loginUrl = new URL("Log-in.html", window.location.href);
-          window.location.href = loginUrl.toString();
-        } catch (error) {
-          document.getElementById("welcome-title").textContent = `Could not sign out: ${error.message}`;
-        }
-      });
-    })();
-  </script>
-  <script src="assets/Scripts/theme.js"></script>
-</body>
-</html>
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (
+      API_PATHS.has(url.pathname)
+      || url.pathname.startsWith("/api/auth/")
+      || url.pathname.startsWith("/api/economy/")
+      || url.pathname === "/api/published-games"
+      || isPublishedGamePath(url.pathname)
+    ) {
+      const id = env.PRESENCE_CHAT.idFromName("global");
+      return env.PRESENCE_CHAT.get(id).fetch(request);
+    }
+    return env.ASSETS.fetch(request);
+  },
+};
