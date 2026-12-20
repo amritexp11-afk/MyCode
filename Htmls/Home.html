@@ -1034,12 +1034,25 @@
         console.error("Could not load signed-in user:", error);
       });
 
-      const credits = Number.parseFloat(localStorage.getItem("credits") || "0");
-      const tix = Number.parseFloat(localStorage.getItem("tix") || "0");
-      document.getElementById("credits-value").textContent =
-        `${Number.isFinite(credits) ? credits.toFixed(2) : "0.00"}$ Credits`;
-      document.getElementById("tix-value").textContent =
-        `${Number.isFinite(tix) ? tix.toFixed(2) : "0.00"} Tix`;
+      async function loadServerBalances() {
+        try {
+          const res = await fetch("/api/economy/balance", {
+            credentials: "include",
+            cache: "no-store",
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          const credits = Number.isFinite(Number(data.credits)) ? Number(data.credits) : 0;
+          const tix = Number.isFinite(Number(data.tix)) ? Number(data.tix) : 0;
+          document.getElementById("credits-value").textContent = `${credits.toFixed(2)}$ Credits`;
+          document.getElementById("tix-value").textContent = `${tix.toFixed(2)} Tix`;
+        } catch (error) {
+          console.error("Could not load server balances:", error);
+        }
+      }
+
+      loadServerBalances();
+      window.addEventListener("focus", loadServerBalances);
 
       document.getElementById("logout").addEventListener("click", async () => {
         try {
