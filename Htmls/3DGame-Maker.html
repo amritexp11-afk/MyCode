@@ -1072,7 +1072,1976 @@
     <input type="file" id="obj-input" accept=".obj" onchange="handleObjImport(event)">
     <input type="file" id="script-open-input" accept=".js,.txt" onchange="handleScriptImport(event)">
 
-    
+    <script>
+        // setup for the 3D scene, physics, and editor functionalities
+        window.AKFs = window.AKFs || {};
+        const backgroundColorString = 0xadd8e6; // light blue background
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(backgroundColorString);
+        const viewportHost = document.getElementById('canvas3d');
+        const camera = new THREE.PerspectiveCamera(75, viewportHost.clientWidth / viewportHost.clientHeight || 1, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.setSize(viewportHost.clientWidth || window.innerWidth, viewportHost.clientHeight || window.innerHeight);
+        renderer.domElement.tabIndex = 0;
+        viewportHost.appendChild(renderer.domElement);
+        const baseplateGeometry = new THREE.BoxGeometry(100, 1, 100);
+        const baseplateMaterial = new THREE.MeshStandardMaterial({ color: 0x228B22 });
+        const baseplate = new THREE.Mesh(baseplateGeometry, baseplateMaterial);
+        baseplate.position.y = -3.5;
+        scene.add(baseplate);
+        const grid = new THREE.GridHelper(100, 50, 0x5cc8ff, 0x29445e);
+        grid.position.y = -2.98;
+        scene.add(grid);
+        const axesHelper = new THREE.AxesHelper(5);
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+        directionalLight.position.set(10, 20, 10);
+        scene.add(directionalLight);
+        // Camera controls
+        const orbitControls = new THREE.OrbitControls(camera, renderer.domElement);
+        const transformControls = new THREE.TransformControls(camera, renderer.domElement);
+        transformControls.setSpace('local');
+        transformControls.visible = false;
+        transformControls.addEventListener('change', () => {
+            const selectedItem = getSelectedItem();
+            if (!selectedItem || !selectedItem.mesh || !selectedItem.properties) return;
+            selectedItem.properties.Position = {
+                X: selectedItem.mesh.position.x,
+                Y: selectedItem.mesh.position.y,
+                Z: selectedItem.mesh.position.z
+            };
+            selectedItem.properties.Rotation = {
+                X: selectedItem.mesh.rotation.x,
+                Y: selectedItem.mesh.rotation.y,
+                Z: selectedItem.mesh.rotation.z
+            };
+            updatePropertiesPanel(selectedItem);
+            scheduleAutoSave();
+        });
+        transformControls.addEventListener('mouseDown', () => orbitControls.enabled = false);
+        transformControls.addEventListener('mouseUp', () => orbitControls.enabled = true);
+        scene.add(transformControls);
+        camera.position.set(0, 10, 20);
+        orbitControls.update();
+        scene.add(axesHelper);
+        window.addEventListener('resize', () => {
+            const width = viewportHost.clientWidth || window.innerWidth;
+            const height = viewportHost.clientHeight || window.innerHeight;
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+        });
+        // Physics world
+        const world = new CANNON.World();
+        world.gravity.set(0, -9.82, 0);
+        if (typeof ArrayCollisionMatrix !== 'undefined') {
+            CANNON.ArrayCollisionMatrix = ArrayCollisionMatrix;
+            world.collisionMatrix = new CANNON.ArrayCollisionMatrix();
+            world.collisionMatrixPrevious = new CANNON.ArrayCollisionMatrix();
+        }
+        world.solver.iterations = 10;
+        const groundMaterial = new CANNON.Material('editor-ground');
+        const objectMaterial = new CANNON.Material('editor-object');
+        const playerMaterial = new CANNON.Material('editor-player');
+        world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial, playerMaterial, {
+            friction: 0,
+            restitution: 0.1
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(groundMaterial, objectMaterial, {
+            friction: 0.25,
+            restitution: 0.05
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(objectMaterial, objectMaterial, {
+            friction: 0.25,
+            restitution: 0.05
+        }));
+        world.addContactMaterial(new CANNON.ContactMaterial(playerMaterial, objectMaterial, {
+            friction: 0,
+            restitution: 0.05
+        }));
+        const baseplateBody = new CANNON.Body({ mass: 0, material: groundMaterial });
+        baseplateBody.addShape(new CANNON.Box(new CANNON.Vec3(50, 0.5, 50)));
+        baseplateBody.position.set(0, -4, 0);
+        world.addBody(baseplateBody);
+        function addblock(position, size) {
+            const geometry = new THREE.BoxGeometry(size.x, size.y, size.z);
+            const material = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            const blockMesh = new THREE.Mesh(geometry, material);
+            blockMesh.position.copy(position);
+            scene.add(blockMesh);
+            const blockBody = new CANNON.Body({ mass: 1 });
+            blockBody.addShape(new CANNON.Box(new CANNON.Vec3(size.x / 2, size.y / 2, size.z / 2)));
+            blockBody.position.copy(position);
+            addInstanceToExplorer(blockMesh.uuid, 'Block');
+            world.addBody(blockBody);
+        }
+        function removeblock(blockMesh, blockBody) {
+            scene.remove(blockMesh);
+            world.removeBody(blockBody);
+        }
+        let currentPlayMode = false;
+        let playSnapshot = [];
+        let playerRuntime = null;
+        let playerBody = null;
+        let playerMesh = null;
+        let playerAvatarAnimator = null;
+        let playerYaw = 0;
+        const playerKeys = {};
+        const simulationClock = new THREE.Clock();
+        let playCameraSnapshot = null;
+
+        // render loop
+        function animate() {
+            requestAnimationFrame(animate);
+            if (currentPlayMode) {
+                const delta = Math.min(simulationClock.getDelta(), 0.1);
+                world.step(1 / 60, delta, 5);
+                Object.values(itemsInScene).forEach(item => {
+                    if (!item?.body || !item.mesh || item.body.mass <= 0) return;
+                    item.mesh.position.copy(item.body.position);
+                    item.mesh.quaternion.copy(item.body.quaternion);
+                    syncItemProperties(item);
+                });
+                updatePlayableCharacter(delta);
+            } else {
+                simulationClock.getDelta();
+            }
+            renderer.render(scene, camera);
+        }
+        animate();
+        const itemsInExplorer = {};
+        let selectedInstanceName = null;
+        let activeGizmoMode = 'translate';
+        let editorTabIdCounter = 0;
+        const editorTabs = [];
+        let activeScriptTabId = null;
+        let studioMode = 'script';
+        let defualtFriction = 0.0; // makes it slippery
+
+        const itemsInScene = {};
+        let sceneItemIdCounter = 0;
+        itemsInScene['Workspace'] = { parent: 'dataModel', name: 'Workspace', type: 'Folder', children: {}, properties: { Fog: 0, Lighting: { Brightness: 1, position: { X: 0, Y: 0, Z: 0 }, direction: { X: 0, Y: -1, Z: 0 } } } };
+        const items = itemsInScene['Workspace']['children'] = {};
+        const PROJECTS_STORAGE_KEY = 'myscript2_3d_projects';
+        const projectId = new URLSearchParams(location.search).get('project') || 'default';
+        let projectName = 'Untitled project';
+        let autoSaveTimer = null;
+        let projectAvatarAssignments = {};
+        let projectAvatarAnimation = '';
+        let projectAvatarEmotes = [];
+        let currentProjectAvatarProfile = null;
+
+        // MyCode / player-* network routing helpers
+        const MYCODE_ORIGIN = 'https://mycode.mycode-web.workers.dev';
+        function normalizeMyCodePlayerEndpoint(target) {
+            const raw = typeof target === 'string' ? target.trim() : String(target?.url || '').trim();
+            if (!raw) return null;
+            if (raw.startsWith('mycode:')) {
+                const slug = raw.slice('mycode:'.length).replace(/^\/+/, '');
+                const name = slug.startsWith('player-') ? slug : `player-${slug || 'channel'}`;
+                return `${MYCODE_ORIGIN}/api/${name}`;
+            }
+            if (raw.startsWith('player-')) {
+                return `${MYCODE_ORIGIN}/api/${raw}`;
+            }
+            try {
+                const url = new URL(raw, MYCODE_ORIGIN);
+                const isMyCodeHost = url.hostname === 'mycode.mycode-web.workers.dev' || url.hostname.endsWith('.mycode-web.workers.dev');
+                const isPlayerPath = url.pathname.includes('/player-') || url.pathname.includes('/api/player');
+                if (isMyCodeHost && isPlayerPath) return url.toString();
+            } catch (_) {
+                return null;
+            }
+            return null;
+        }
+        const mycodeNet = {
+            origin: MYCODE_ORIGIN,
+            channelFor(roomId = projectId) {
+                return `player-${String(roomId || 'default').replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+            },
+            async sendPlayer(action, payload = {}, roomId = projectId) {
+                const channel = this.channelFor(roomId);
+                const endpoint = `${MYCODE_ORIGIN}/api/${channel}`;
+                const body = JSON.stringify({
+                    source: 'mycode',
+                    channel,
+                    action: String(action || 'state'),
+                    payload,
+                    timestamp: new Date().toISOString()
+                });
+                const res = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body
+                });
+                return res;
+            }
+        };
+        window.mycodeNet = mycodeNet;
+
+        function readProjects() {
+            try {
+                const projects = JSON.parse(localStorage.getItem(PROJECTS_STORAGE_KEY) || '[]');
+                return Array.isArray(projects) ? projects : [];
+            } catch (error) {
+                console.error('Could not read saved projects:', error);
+                return [];
+            }
+        }
+        function serializeProject() {
+            const serializedItems = Object.entries(itemsInScene)
+                .filter(([name, item]) => name !== 'Workspace' && item?.properties)
+                .map(([, item]) => ({
+                    type: item.type || 'Block',
+                    properties: JSON.parse(JSON.stringify(item.properties))
+                }));
+            return {
+                version: 1,
+                items: serializedItems,
+                scripts: editorTabs.map(tab => ({ fileName: tab.fileName, content: tab.content })),
+                guiHtml: document.getElementById('gui-html-editor').value,
+                guiEnabled: document.getElementById('gui-enabled-toggle').checked,
+                avatarAssignments: { ...projectAvatarAssignments },
+                avatarAnimation: document.getElementById('avatar-animation-code').value,
+                avatarEmotes: projectAvatarEmotes,
+                avatarProfile: currentProjectAvatarProfile
+            };
+        }
+
+        // Build standalone HTML from the current scene + scripts + mycode/player-* network guard
+        function buildGameHtml(options = {}) {
+            const title = String(options.title || projectName || 'MyCode Game').replace(/</g, '&lt;');
+            const channel = mycodeNet.channelFor(options.gameId || projectId);
+            const data = serializeProject();
+            const safeData = JSON.stringify(data).replace(/</g, '\\u003c');
+            const safeOrigin = JSON.stringify(MYCODE_ORIGIN);
+            const safeChannel = JSON.stringify(channel);
+            return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${title}</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #07111d; color: #e2e8f0; font-family: "Segoe UI", sans-serif; }
+    #hud { position: fixed; top: 12px; left: 12px; z-index: 20; padding: 6px 10px; border-radius: 8px; background: rgba(11,19,32,.85); font-size: 12px; }
+    #gui-layer { position: fixed; left: 20px; bottom: 20px; z-index: 25; }
+  </style>
+</head>
+<body>
+  <div id="hud">${title} · ${channel}</div>
+  <div id="gui-layer"></div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"><\/script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"><\/script>
+  <script>
+    (() => {
+      const MYCODE_ORIGIN = ${safeOrigin};
+      const PLAYER_CHANNEL = ${safeChannel};
+      const GAME_DATA = ${safeData};
+
+      function resolveMyCodePlayerUrl(input) {
+        const raw = typeof input === 'string' ? input.trim() : String(input?.url || '').trim();
+        if (!raw) return null;
+        if (raw.startsWith('mycode:')) {
+          const slug = raw.slice('mycode:'.length).replace(/^\\/+/, '');
+          return MYCODE_ORIGIN + '/api/' + (slug.startsWith('player-') ? slug : 'player-' + (slug || 'channel'));
+        }
+        if (raw.startsWith('player-')) return MYCODE_ORIGIN + '/api/' + raw;
+        try {
+          const parsed = new URL(raw, MYCODE_ORIGIN);
+          const okHost = parsed.hostname === 'mycode.mycode-web.workers.dev' || parsed.hostname.endsWith('.mycode-web.workers.dev');
+          const okPath = parsed.pathname.includes('/player-') || parsed.pathname.includes('/api/player');
+          return okHost && okPath ? parsed.toString() : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      const nativeFetch = window.fetch.bind(window);
+      window.fetch = (input, init) => {
+        const resolved = resolveMyCodePlayerUrl(input);
+        if (!resolved) {
+          return Promise.reject(new Error('MyCode network policy: only mycode / player-* endpoints are allowed.'));
+        }
+        return nativeFetch(resolved, init);
+      };
+
+      window.WebSocket = new Proxy(window.WebSocket, {
+        construct(Target, args) {
+          const resolved = resolveMyCodePlayerUrl(args[0]);
+          if (!resolved) throw new Error('MyCode WebSocket policy: only player-* channels are allowed.');
+          return new Target(resolved.replace(/^https:/, 'wss:'), args[1]);
+        }
+      });
+
+      window.mycodeNet = {
+        channel: PLAYER_CHANNEL,
+        sendPlayer(action, payload = {}) {
+          return fetch(PLAYER_CHANNEL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ source: 'mycode', channel: PLAYER_CHANNEL, action, payload })
+          });
+        }
+      };
+
+      const guiLayer = document.getElementById('gui-layer');
+      if (GAME_DATA.guiEnabled !== false && typeof GAME_DATA.guiHtml === 'string') {
+        guiLayer.innerHTML = GAME_DATA.guiHtml;
+      }
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xadd8e6);
+      const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+      camera.position.set(0, 10, 20);
+      const renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(innerWidth, innerHeight);
+      document.body.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+      dirLight.position.set(10, 20, 10);
+      scene.add(dirLight);
+
+      const world = new CANNON.World();
+      world.gravity.set(0, -9.82, 0);
+      const groundBody = new CANNON.Body({ mass: 0 });
+      groundBody.addShape(new CANNON.Box(new CANNON.Vec3(50, 0.5, 50)));
+      groundBody.position.set(0, -4, 0);
+      world.addBody(groundBody);
+
+      const bodies = [];
+      for (const entry of (GAME_DATA.items || [])) {
+        const p = entry.properties || {};
+        const sz = p.Size || { X: 1, Y: 1, Z: 1 };
+        const pos = p.Position || { X: 0, Y: 2, Z: 0 };
+        const rot = p.Rotation || { X: 0, Y: 0, Z: 0 };
+        const geo = entry.type === 'Sphere'
+          ? new THREE.SphereGeometry(0.5, 20, 14)
+          : new THREE.BoxGeometry(1, 1, 1);
+        const mat = new THREE.MeshStandardMaterial({
+          color: p.Color || '#8B4513',
+          transparent: Boolean(p.Transparent) || (Number(p.Opacity ?? 1) < 1),
+          opacity: Number(p.Opacity ?? 1)
+        });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.scale.set(sz.X, sz.Y, sz.Z);
+        mesh.position.set(pos.X, pos.Y, pos.Z);
+        mesh.rotation.set(rot.X, rot.Y, rot.Z);
+        mesh.visible = p.Enabled !== false;
+        scene.add(mesh);
+
+        const mass = Math.max(0, Number(p.Mass) || 0);
+        const body = new CANNON.Body({ mass });
+        body.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(0.05, sz.X / 2), Math.max(0.05, sz.Y / 2), Math.max(0.05, sz.Z / 2))));
+        body.position.set(pos.X, pos.Y, pos.Z);
+        world.addBody(body);
+        bodies.push({ mesh, body, mass });
+      }
+
+      for (const script of (GAME_DATA.scripts || [])) {
+        try {
+          const fn = new Function('scene', 'camera', 'world', 'mycodeNet', script.content || '');
+          fn(scene, camera, world, window.mycodeNet);
+        } catch (err) {
+          console.warn('Game script error:', err);
+        }
+      }
+
+      function tick() {
+        requestAnimationFrame(tick);
+        world.step(1 / 60);
+        for (const entry of bodies) {
+          if (entry.mass <= 0) continue;
+          entry.mesh.position.copy(entry.body.position);
+          entry.mesh.quaternion.copy(entry.body.quaternion);
+        }
+        renderer.render(scene, camera);
+      }
+      tick();
+
+      addEventListener('resize', () => {
+        camera.aspect = innerWidth / innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(innerWidth, innerHeight);
+      });
+    })();
+  <\/script>
+</body>
+</html>`;
+        }
+
+        function exportGameAsHtml(options = {}) {
+            const html = buildGameHtml(options);
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${(projectName || 'mycode-game').toLowerCase().replace(/[^a-z0-9-_]+/g, '-')}.html`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            showToast('Exported game HTML');
+            return html;
+        }
+        window.buildGameHtml = buildGameHtml;
+        window.exportGameAsHtml = exportGameAsHtml;
+
+        function saveProject(showStatus = false) {
+            if (currentPlayMode) return;
+            try {
+                const projects = readProjects();
+                const existing = projects.find(project => project.id === projectId);
+                const project = {
+                    id: projectId,
+                    name: projectName,
+                    updatedAt: new Date().toISOString(),
+                    scene: serializeProject()
+                };
+                if (existing) Object.assign(existing, project);
+                else projects.push(project);
+                localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
+                document.getElementById('project-save-status').textContent = 'Saved locally';
+                if (showStatus) showToast('Project saved locally');
+                return true;
+            } catch (error) {
+                document.getElementById('project-save-status').textContent = 'Save failed';
+                appendConsole('error', `Autosave failed: ${error.message}`);
+                if (showStatus) showToast(`Could not save project: ${error.message}`, 4000);
+                return false;
+            }
+        }
+        function scheduleAutoSave() {
+            if (currentPlayMode) return;
+            document.getElementById('project-save-status').textContent = 'Saving…';
+            clearTimeout(autoSaveTimer);
+            autoSaveTimer = setTimeout(() => saveProject(), 350);
+        }
+        function loadCurrentProject() {
+            const project = readProjects().find(entry => entry.id === projectId);
+            if (!project) {
+                projectName = projectId === 'default' ? 'Untitled project' : 'New project';
+                document.getElementById('project-name-label').textContent = projectName;
+                return;
+            }
+            projectName = project.name || 'Untitled project';
+            document.getElementById('project-name-label').textContent = projectName;
+            if (project.scene?.version === 1 && Array.isArray(project.scene.items)) {
+                project.scene.items.forEach(savedItem => createSceneItem(savedItem.type, savedItem.properties));
+            }
+            projectAvatarAssignments = project.scene?.avatarAssignments || {};
+            projectAvatarAnimation = typeof project.scene?.avatarAnimation === 'string'
+                ? project.scene.avatarAnimation
+                : '';
+            projectAvatarEmotes = Array.isArray(project.scene?.avatarEmotes)
+                ? project.scene.avatarEmotes
+                : [];
+            document.getElementById('avatar-animation-code').value = projectAvatarAnimation;
+            if (projectAvatarAnimation) {
+                try {
+                    window.AKFs.keyframe = parseAvatarKeyframeCode(projectAvatarAnimation);
+                } catch (error) {
+                    appendConsole('warn', `Project animation could not be loaded: ${error.message}`);
+                }
+            }
+            if (project.scene?.avatarProfile?.version === 1 && Array.isArray(project.scene.avatarProfile.parts)) {
+                currentProjectAvatarProfile = project.scene.avatarProfile;
+            } else if (Object.values(projectAvatarAssignments).some(Boolean)) {
+                try {
+                    const animations = projectAvatarAnimation ? parseAvatarKeyframeCode(projectAvatarAnimation) : {};
+                    currentProjectAvatarProfile = {
+                        version: 1,
+                        rig: 'R6',
+                        parts: collectAvatarParts(projectAvatarAssignments),
+                        animations,
+                        walkAnimation: animations,
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                } catch (error) {
+                    appendConsole('warn', `Starter avatar could not be prepared: ${error.message}`);
+                }
+            }
+            if (currentProjectAvatarProfile && projectAvatarAnimation) {
+                try {
+                    currentProjectAvatarProfile = {
+                        ...currentProjectAvatarProfile,
+                        animations: parseAvatarKeyframeCode(projectAvatarAnimation),
+                        walkAnimation: parseAvatarKeyframeCode(projectAvatarAnimation),
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                } catch (error) {
+                    appendConsole('warn', `Project animation could not be attached to its avatar: ${error.message}`);
+                }
+            }
+            if (Array.isArray(project.scene?.scripts)) {
+                project.scene.scripts.forEach(savedScript => {
+                    const id = `script-tab-${++editorTabIdCounter}`;
+                    editorTabs.push({ id, fileName: savedScript.fileName || 'Script.js', content: savedScript.content || '' });
+                });
+                if (editorTabs.length) {
+                    activeScriptTabId = editorTabs[0].id;
+                    renderEditorTabs();
+                    document.getElementById('script-textarea').value = editorTabs[0].content;
+                }
+            }
+            if (typeof project.scene?.guiHtml === 'string') {
+                document.getElementById('gui-html-editor').value = project.scene.guiHtml;
+                document.getElementById('gui-enabled-toggle').checked = project.scene.guiEnabled !== false;
+            }
+        }
+        globalThis.itemsInScene = itemsInScene;
+        globalThis.itemsInExplorer = itemsInExplorer;
+        console.log('Studio initialized with empty workspace and default friction:', defualtFriction);
+
+        function switchStudioMode(mode) {
+            studioMode = mode;
+            document.querySelectorAll('.mode-switch button').forEach(btn => btn.classList.toggle('active', btn.dataset.mode === mode));
+            const editorContainer = document.getElementById('editor-container');
+            if (mode === 'script') {
+                editorContainer.style.display = 'flex';
+                showToast('Script mode enabled');
+            } else {
+                editorContainer.style.display = 'none';
+                showToast('3D Sim mode enabled');
+            }
+        }
+
+        function applyGuiHtml() {
+            const guiHtml = document.getElementById('gui-html-editor').value;
+            const enabled = document.getElementById('gui-enabled-toggle').checked;
+            const runtimeDisplay = document.getElementById('runtime-html-display');
+            runtimeDisplay.innerHTML = enabled ? guiHtml : '';
+            runtimeDisplay.style.display = enabled ? 'block' : 'none';
+            runtimeDisplay.style.position = 'absolute';
+            runtimeDisplay.style.left = '20px';
+            runtimeDisplay.style.bottom = '20px';
+            runtimeDisplay.style.zIndex = '20';
+            appendConsole('info', enabled ? 'GUI applied successfully.' : 'GUI disabled.');
+            showToast(enabled ? 'GUI enabled' : 'GUI disabled');
+        }
+
+        function setRightPanelTab(panelName) {
+            document.querySelectorAll('.panel-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.panel === panelName));
+            document.querySelectorAll('.panel-body').forEach(panel => panel.classList.toggle('active', panel.id === panelName));
+            if (panelName === 'source-panel') {
+                refreshSourceCodeView();
+            }
+        }
+
+        function refreshSourceCodeView() {
+            const sourceTextArea = document.getElementById('source-code-view');
+            if (!sourceTextArea) return;
+            sourceTextArea.value = buildGameHtml();
+        }
+
+        function copySourceCode() {
+            const sourceTextArea = document.getElementById('source-code-view');
+            if (!sourceTextArea) return;
+            sourceTextArea.focus();
+            sourceTextArea.select();
+            try {
+                navigator.clipboard.writeText(sourceTextArea.value).catch(() => { /* fallback below */ });
+                document.execCommand('copy');
+                showToast('Game HTML copied to clipboard');
+            } catch (error) {
+                showToast('Copy failed, select and copy manually', 2500);
+            }
+        }
+
+        function appendConsole(type, message) {
+            const output = document.getElementById('console-output');
+            if (!output) return;
+            const line = document.createElement('div');
+            line.className = `console-line ${type === 'warn' ? 'warn' : type === 'error' ? 'error' : ''}`.trim();
+            line.textContent = message;
+            output.appendChild(line);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function runConsoleCommand() {
+            const input = document.getElementById('console-input');
+            const command = input.value.trim();
+            if (!command) return;
+            appendConsole('log', `> ${command}`);
+            try {
+                const fn = new Function('window', 'document', 'scene', 'itemsInScene', 'itemsInExplorer', 'selectedInstanceName', 'mycodeNet', command);
+                const result = fn(window, document, scene, itemsInScene, itemsInExplorer, selectedInstanceName, mycodeNet);
+                if (result !== undefined) {
+                    appendConsole('log', String(result));
+                }
+                appendConsole('info', 'Command executed.');
+            } catch (error) {
+                appendConsole('error', error.message || String(error));
+            }
+            input.value = '';
+        }
+
+        globalThis.GetBlockByName = function(name) {
+            const block = itemsInScene[name] || Object.values(itemsInScene).find(item => item && item.properties && item.properties.Name === name);
+            if (!block) return null;
+            return {
+                name: block.properties?.Name || name,
+                properties: block.properties || {},
+                mesh: block.mesh || null,
+                body: block.body || null,
+                SetProperty(propertyName, value) {
+                    if (!block.properties) block.properties = {};
+                    block.properties[propertyName] = value;
+                    if (propertyName === 'Position' || propertyName === 'Rotation' || propertyName === 'Size'
+                        || propertyName === 'Enabled' || propertyName === 'Color' || propertyName === 'Opacity'
+                        || propertyName === 'Transparent' || propertyName === 'Mass') {
+                        applyItemProperties(block, propertyName === 'Size');
+                    }
+                    updatePropertiesPanel(block);
+                    return value;
+                },
+                GetProperty(propertyName) {
+                    return block.properties?.[propertyName];
+                },
+                Remove() {
+                    RemoveBlock(block.properties?.Name || name);
+                }
+            };
+        };
+
+        globalThis.RemoveBlock = function(name) {
+            const instance = itemsInScene[name] || Object.values(itemsInScene).find(item => item && item.properties && item.properties.Name === name);
+            const targetName = instance && instance.properties && instance.properties.Name ? instance.properties.Name : name;
+            if (!instance) return false;
+            if (instance.mesh) scene.remove(instance.mesh);
+            if (instance.body) world.removeBody(instance.body);
+            delete itemsInScene[targetName];
+            delete items[targetName];
+            const explorerEntry = itemsInExplorer[targetName];
+            if (explorerEntry && explorerEntry.element) explorerEntry.element.remove();
+            delete itemsInExplorer[targetName];
+            selectedInstanceName = null;
+            updatePropertiesPanel(null);
+            return true;
+        };
+
+        globalThis.editorAPI = {
+            GetBlockByName: globalThis.GetBlockByName,
+            RemoveBlock: globalThis.RemoveBlock,
+            GetSelectedBlock: () => (selectedInstanceName ? globalThis.GetBlockByName(selectedInstanceName) : null),
+            itemsInScene,
+            applyGuiHtml,
+            switchStudioMode,
+            addPrimitive,
+            deleteSelected,
+            duplicateSelected,
+            buildGameHtml,
+            exportGameAsHtml,
+            mycodeNet
+        };
+        window.GetBlockByName = globalThis.GetBlockByName;
+        window.RemoveBlock = globalThis.RemoveBlock;
+        window.editorAPI = globalThis.editorAPI;
+        window.itemsInScene = itemsInScene;
+        window.itemsInExplorer = itemsInExplorer;
+
+        function getSelectedItem() {
+            return selectedInstanceName ? itemsInScene[selectedInstanceName] : null;
+        }
+
+        function setSelectionHighlight(mesh, selected) {
+            if (!mesh) return;
+            let outline = mesh.userData.selectionOutline;
+            if (selected && !outline) {
+                outline = new THREE.LineSegments(
+                    new THREE.EdgesGeometry(mesh.geometry),
+                    new THREE.LineBasicMaterial({ color: 0xffd54a })
+                );
+                outline.raycast = () => {};
+                outline.userData.isSelectionOutline = true;
+                mesh.add(outline);
+                mesh.userData.selectionOutline = outline;
+            } else if (!selected && outline) {
+                mesh.remove(outline);
+                outline.geometry.dispose();
+                outline.material.dispose();
+                delete mesh.userData.selectionOutline;
+            }
+        }
+
+        function syncSelectionHighlight() {
+            Object.values(itemsInScene).forEach(item => {
+                if (item && item.mesh) {
+                    const isSelected = selectedInstanceName && item.properties && item.properties.Name === selectedInstanceName;
+                    setSelectionHighlight(item.mesh, isSelected);
+                }
+            });
+        }
+        function showToast(message, duration = 3000) {
+            const toastContainer = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = 'toast';
+            toast.textContent = message;
+            toastContainer.appendChild(toast);
+            setTimeout(() => {
+                toast.remove();
+            }, duration);
+        }
+        function applyFriction() {
+            const frictionValue = parseFloat(document.getElementById('friction-input').value);
+            if (!isNaN(frictionValue)) {
+                defualtFriction = frictionValue;
+                showToast(`Global friction set to ${defualtFriction}`);
+                document.getElementById('overlay').style.display = 'none';
+            } else {
+                showToast('Invalid friction value', 2000);
+            }
+        }
+        function openFrictionModal() {
+            document.getElementById('overlay').style.display = 'flex';
+        }
+        function closeFrictionModal() {
+            document.getElementById('overlay').style.display = 'none';
+        }
+        function handleFileImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    try {
+                        const data = JSON.parse(e.target.result);
+                        loadSceneFromData(data);
+                        projectName = file.name.replace(/\.[^.]+$/, '');
+                        document.getElementById('project-name-label').textContent = projectName;
+                        scheduleAutoSave();
+                        showToast('Scene loaded successfully');
+                    } catch (error) {
+                        showToast('Error loading scene: ' + error.message, 4000);
+                    }
+                };
+                reader.readAsText(file);
+                event.target.value = '';
+            }
+        }
+        function handleObjImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const objData = e.target.result;
+                    importObjToScene(objData);
+                    showToast('OBJ imported successfully');
+                };
+                reader.readAsText(file);
+            }
+        }
+        function handleScriptImport(event) {
+            const file = event.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const scriptContent = e.target.result;
+                    openScriptInEditor(scriptContent, file.name);
+                    showToast('Script opened successfully');
+                };
+                reader.readAsText(file);
+            }
+        }
+        function exportDataMatrix() {
+            const dataMatrix = JSON.stringify({
+                version: 1,
+                name: projectName,
+                ...serializeProject()
+            }, null, 2);
+            const blob = new Blob([dataMatrix], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'scene_data.json';
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Scene exported successfully');
+        }
+        const avatarBodySlots = [
+            { code: 'HD', label: 'Head' },
+            { code: 'RA', label: 'Right Arm' },
+            { code: 'LA', label: 'Left Arm' },
+            { code: 'BD', label: 'Body' },
+            { code: 'LL', label: 'Left Leg' },
+            { code: 'RL', label: 'Right Leg' }
+        ];
+        let avatarPreviewRenderer = null;
+        let avatarPreviewScene = null;
+        let avatarPreviewCamera = null;
+        let avatarPreviewGroup = null;
+        let avatarPreviewMeshes = {};
+        let avatarAnimationFrame = 0;
+        let avatarAnimationPreview = null;
+
+        function setAvatarStatus(message, isError = false) {
+            const statusEl = document.getElementById('avatar-editor-status');
+            if (statusEl) {
+                statusEl.textContent = message;
+                statusEl.style.color = isError ? '#ff7a7a' : '#aeb1b6';
+            }
+            if (isError) {
+                showToast(message, 4000);
+            } else {
+                showToast(message);
+            }
+        }
+        function openAvatarEditor() {
+            if (currentPlayMode) {
+                showToast('Stop play mode before editing the avatar', 3500);
+                return;
+            }
+            document.getElementById('avatar-editor').classList.add('open');
+            buildAvatarPartSelectors();
+            setupAvatarPreview();
+            renderAvatarPreview();
+            document.getElementById('avatar-animation-code').focus();
+        }
+        function closeAvatarEditor() {
+            stopAvatarAnimationPreview();
+            document.getElementById('avatar-editor').classList.remove('open');
+        }
+        function getAvatarEditorAssignments() {
+            return Object.fromEntries(avatarBodySlots.map(slot => [
+                slot.code,
+                document.querySelector(`[data-avatar-slot="${slot.code}"]`)?.value || ''
+            ]));
+        }
+        function getAvatarSceneItems() {
+            return Object.entries(itemsInScene).filter(([, item]) =>
+                item?.mesh && item.properties?.Enabled !== false
+                && ['BoxGeometry', 'CylinderGeometry'].includes(item.mesh.geometry?.type)
+            );
+        }
+        function buildAvatarPartSelectors() {
+            const container = document.getElementById('avatar-part-assignments');
+            const previous = getAvatarEditorAssignments();
+            let saved = null;
+            try {
+                saved = JSON.parse(localStorage.getItem('myscript2_avatar') || 'null');
+            } catch (error) {
+                console.warn('Saved avatar mapping could not be read:', error);
+            }
+            const savedAssignments = Object.fromEntries((saved?.parts || [])
+                .filter(part => part.bodyPart && part.name)
+                .map(part => [part.bodyPart, part.name]));
+            const sceneItems = getAvatarSceneItems();
+            container.replaceChildren();
+            avatarBodySlots.forEach(slot => {
+                const row = document.createElement('label');
+                row.className = 'avatar-part-row';
+                row.textContent = slot.label;
+                const select = document.createElement('select');
+                select.dataset.avatarSlot = slot.code;
+                select.setAttribute('aria-label', `${slot.label} scene part`);
+                const none = document.createElement('option');
+                none.value = '';
+                none.textContent = 'Not assigned';
+                select.appendChild(none);
+                sceneItems.forEach(([name]) => {
+                    const option = document.createElement('option');
+                    option.value = name;
+                    option.textContent = name;
+                    select.appendChild(option);
+                });
+                select.value = previous[slot.code]
+                    || projectAvatarAssignments[slot.code]
+                    || savedAssignments[slot.code]
+                    || '';
+                select.addEventListener('change', renderAvatarPreview);
+                row.appendChild(select);
+                container.appendChild(row);
+            });
+        }
+        function setupAvatarPreview() {
+            if (avatarPreviewRenderer) return;
+            const canvas = document.getElementById('avatar-preview');
+            avatarPreviewRenderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+            avatarPreviewRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+            avatarPreviewScene = new THREE.Scene();
+            avatarPreviewScene.background = new THREE.Color(0x1b1c1e);
+            avatarPreviewCamera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+            avatarPreviewCamera.position.set(4, 3.2, 7);
+            avatarPreviewCamera.lookAt(0, 1.1, 0);
+            avatarPreviewScene.add(new THREE.AmbientLight(0xffffff, 1.1));
+            const light = new THREE.DirectionalLight(0xffffff, 1.4);
+            light.position.set(4, 7, 5);
+            avatarPreviewScene.add(light);
+            avatarPreviewGroup = new THREE.Group();
+            avatarPreviewScene.add(avatarPreviewGroup);
+        }
+        function renderAvatarPreview() {
+            if (!avatarPreviewRenderer) return;
+            stopAvatarAnimationPreview();
+            avatarPreviewGroup.children.forEach(mesh => {
+                mesh.geometry.dispose();
+                if (Array.isArray(mesh.material)) mesh.material.forEach(material => material.dispose());
+                else mesh.material.dispose();
+            });
+            avatarPreviewGroup.clear();
+            avatarPreviewMeshes = {};
+            const assignments = getAvatarEditorAssignments();
+            const entries = Object.entries(assignments).filter(([, name]) => name && itemsInScene[name]);
+            const bodyName = assignments.BD;
+            const bodyItem = bodyName ? itemsInScene[bodyName] : null;
+            const origin = bodyItem?.mesh.position.clone()
+                || (entries[0] ? itemsInScene[entries[0][1]].mesh.position.clone() : new THREE.Vector3());
+            const inverseOriginRotation = bodyItem?.mesh.quaternion.clone().invert() || new THREE.Quaternion();
+            entries.forEach(([slot, name]) => {
+                const item = itemsInScene[name];
+                const source = item.mesh;
+                const previewMesh = new THREE.Mesh(source.geometry.clone(), source.material.clone());
+                previewMesh.position.copy(source.position).sub(origin).applyQuaternion(inverseOriginRotation);
+                const relativeRotation = inverseOriginRotation.clone().multiply(source.quaternion);
+                previewMesh.quaternion.copy(relativeRotation);
+                previewMesh.scale.copy(source.scale);
+                previewMesh.userData.avatarBasePosition = previewMesh.position.toArray();
+                previewMesh.userData.avatarBaseRotation = [previewMesh.rotation.x, previewMesh.rotation.y, previewMesh.rotation.z];
+                avatarPreviewGroup.add(previewMesh);
+                avatarPreviewMeshes[slot] = previewMesh;
+            });
+            const canvas = document.getElementById('avatar-preview');
+            const width = Math.max(1, canvas.clientWidth);
+            const height = Math.max(1, canvas.clientHeight);
+            avatarPreviewRenderer.setSize(width, height, false);
+            avatarPreviewCamera.aspect = width / height;
+            avatarPreviewCamera.updateProjectionMatrix();
+            avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+            document.getElementById('avatar-editor-status').textContent = entries.length
+                ? `${entries.length} R6 part${entries.length === 1 ? '' : 's'} in preview.`
+                : 'Assign scene parts to preview an avatar.';
+        }
+        function parseAvatarKeyframeCode(source) {
+            const code = source.trim()
+                .replace(/^AKFs\.keyframe\s*=\s*/, '')
+                .replace(/;\s*$/, '');
+            const parsed = {};
+            const partPattern = /(HD|RA|LA|BD|LL|RL)\s*:\s*\{/g;
+            let match;
+            while ((match = partPattern.exec(code))) {
+                const openIndex = match.index + match[0].lastIndexOf('{');
+                let depth = 0;
+                let closeIndex = -1;
+                for (let index = openIndex; index < code.length; index += 1) {
+                    if (code[index] === '{') depth += 1;
+                    if (code[index] === '}') {
+                        depth -= 1;
+                        if (depth === 0) {
+                            closeIndex = index;
+                            break;
+                        }
+                    }
+                }
+                if (closeIndex < 0) throw new Error(`Missing closing brace for ${match[1]}`);
+                if (parsed[match[1]]) throw new Error(`Duplicate animation for ${match[1]}`);
+                const body = code.slice(openIndex + 1, closeIndex);
+                const positionText = body.match(/(?:^|,)\s*Pos\s*:\s*([\s\S]*?)(?=,\s*Rot\s*:|$)/i)?.[1];
+                const rotationText = body.match(/(?:^|,)\s*Rot\s*:\s*([\s\S]*?)\s*$/i)?.[1];
+                if (!positionText && !rotationText) throw new Error(`${match[1]} needs a Pos or Rot track`);
+                parsed[match[1]] = {};
+                if (positionText) parsed[match[1]].Pos = parseAvatarAnimationTrack(positionText, false);
+                if (rotationText) parsed[match[1]].Rot = parseAvatarAnimationTrack(rotationText, true);
+                partPattern.lastIndex = closeIndex + 1;
+            }
+            if (!Object.keys(parsed).length) {
+                throw new Error('No body part keyframes found. Use HD, RA, LA, BD, LL, or RL.');
+            }
+            return parsed;
+        }
+        function parseSavedAvatarEmotes(emotes) {
+            return emotes.flatMap(emote => {
+                if (!emote || typeof emote.name !== 'string' || typeof emote.code !== 'string') return [];
+                try {
+                    return [{ name: emote.name, animation: parseAvatarKeyframeCode(emote.code) }];
+                } catch (error) {
+                    appendConsole('warn', `Saved emote "${emote.name}" was skipped: ${error.message}`);
+                    return [];
+                }
+            });
+        }
+        function parseAvatarAnimationTrack(source, isRotation) {
+            const match = source.trim().match(/^\s*(\{[^{}]+\})_(\{[^{}]+\})_(?:T)?(\d+)\s*$/i);
+            if (!match) throw new Error('Each track must be {start}_{end}_milliseconds');
+            const duration = Number(match[3]);
+            if (!Number.isSafeInteger(duration) || duration < 1 || duration > 600000) {
+                throw new Error('Keyframe time must be between 1 and 600000 milliseconds');
+            }
+            return {
+                from: parseAvatarVector(match[1], isRotation),
+                to: parseAvatarVector(match[2], isRotation),
+                duration
+            };
+        }
+        function parseAvatarVector(source, isRotation) {
+            const tokens = source.slice(1, -1).split(',').map(token => token.trim());
+            if (tokens.length !== 3) throw new Error('Each keyframe vector needs X, Y, and Z');
+            const axes = { X: 0, Y: 1, Z: 2 };
+            const values = [0, 0, 0];
+            const seen = new Set();
+            tokens.forEach(token => {
+                const match = token.match(/^([XYZ])(?:([+-])(\d+(?:\.\d+)?))?$/i);
+                if (!match) throw new Error(`Invalid keyframe component "${token}"`);
+                const axis = match[1].toUpperCase();
+                if (seen.has(axis)) throw new Error(`Duplicate ${axis} component`);
+                seen.add(axis);
+                const delta = Number(match[3] || 0) * (match[2] === '-' ? -1 : 1);
+                values[axes[axis]] = isRotation ? THREE.MathUtils.degToRad(delta) : delta;
+            });
+            return values;
+        }
+        function previewAvatarAnimation() {
+            try {
+                const animations = parseAvatarKeyframeCode(document.getElementById('avatar-animation-code').value);
+                const assignments = getAvatarEditorAssignments();
+                const tracks = [];
+                Object.entries(animations).forEach(([slot, tracksForPart]) => {
+                    const mesh = avatarPreviewMeshes[slot];
+                    if (!mesh || !assignments[slot]) {
+                        throw new Error(`${avatarBodySlots.find(part => part.code === slot)?.label || slot} is not assigned`);
+                    }
+                    const basePosition = mesh.position.clone();
+                    const baseRotation = new THREE.Vector3(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+                    Object.entries(tracksForPart).forEach(([property, track]) => {
+                        const base = property === 'Pos' ? basePosition : baseRotation;
+                        const from = track.from.map((value, index) => base.getComponent(index) + value);
+                        const to = track.to.map((value, index) => base.getComponent(index) + value);
+                        tracks.push({ mesh, property, from, to, duration: track.duration });
+                    });
+                });
+                stopAvatarAnimationPreview();
+                avatarAnimationPreview = { tracks, startTime: performance.now(), duration: Math.max(...tracks.map(track => track.duration)) };
+                const status = document.getElementById('avatar-editor-status');
+                const tick = now => {
+                    if (!avatarAnimationPreview) return;
+                    const elapsed = now - avatarAnimationPreview.startTime;
+                    tracks.forEach(track => {
+                        const progress = Math.min(1, elapsed / track.duration);
+                        const vector = track.from.map((value, index) => THREE.MathUtils.lerp(value, track.to[index], progress));
+                        if (track.property === 'Pos') track.mesh.position.set(...vector);
+                        else track.mesh.rotation.set(vector[0], vector[1], vector[2]);
+                    });
+                    avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+                    if (elapsed < avatarAnimationPreview.duration) {
+                        avatarAnimationFrame = requestAnimationFrame(tick);
+                    } else {
+                        status.textContent = 'Animation preview finished.';
+                        stopAvatarAnimationPreview();
+                    }
+                };
+                status.textContent = `Previewing ${tracks.length} track${tracks.length === 1 ? '' : 's'}…`;
+                avatarAnimationFrame = requestAnimationFrame(tick);
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = error.message;
+                showToast(`Animation could not be previewed: ${error.message}`, 4000);
+            }
+        }
+        function stopAvatarAnimationPreview() {
+            if (avatarAnimationFrame) cancelAnimationFrame(avatarAnimationFrame);
+            avatarAnimationFrame = 0;
+            if (avatarAnimationPreview) {
+                avatarAnimationPreview.tracks.forEach(track => {
+                    if (track.property === 'Pos') track.mesh.position.set(...track.mesh.userData.avatarBasePosition);
+                    if (track.property === 'Rot') track.mesh.rotation.set(...track.mesh.userData.avatarBaseRotation);
+                });
+                avatarAnimationPreview = null;
+                if (avatarPreviewRenderer && avatarPreviewScene) {
+                    avatarPreviewRenderer.render(avatarPreviewScene, avatarPreviewCamera);
+                }
+            }
+        }
+        function collectAvatarParts(assignments = getAvatarEditorAssignments()) {
+            const assignedNames = Object.values(assignments).filter(Boolean);
+            if (!assignments.BD) throw new Error('Assign a scene object to Body before saving the avatar.');
+            if (new Set(assignedNames).size !== assignedNames.length) {
+                throw new Error('Each R6 body part must use a different scene object.');
+            }
+            const anchor = itemsInScene[assignments.BD]?.mesh;
+            if (!anchor) throw new Error('The selected Body object no longer exists.');
+            const inverseAnchorRotation = anchor.quaternion.clone().invert();
+            const parts = avatarBodySlots.flatMap(slot => {
+                const item = itemsInScene[assignments[slot.code]];
+                if (!item) return [];
+                const geometry = item.mesh.geometry;
+                const parameters = geometry?.parameters;
+                let shape, size, radialSegments;
+                if (geometry?.type === 'BoxGeometry' && parameters) {
+                    shape = 'box';
+                    size = [parameters.width, parameters.height, parameters.depth];
+                } else if (geometry?.type === 'CylinderGeometry' && parameters) {
+                    shape = 'cylinder';
+                    size = [parameters.radiusTop, parameters.radiusBottom, parameters.height];
+                    radialSegments = parameters.radialSegments;
+                } else {
+                    throw new Error(`${item.properties.Name} is not a supported box or cylinder body part.`);
+                }
+                const relativePosition = item.mesh.position.clone().sub(anchor.position).applyQuaternion(inverseAnchorRotation);
+                const relativeRotation = inverseAnchorRotation.clone().multiply(item.mesh.quaternion);
+                const rotation = new THREE.Euler().setFromQuaternion(relativeRotation, 'XYZ');
+                const material = Array.isArray(item.mesh.material) ? item.mesh.material[0] : item.mesh.material;
+                return [{
+                    name: item.properties.Name,
+                    bodyPart: slot.code,
+                    shape,
+                    position: [relativePosition.x, relativePosition.y, relativePosition.z],
+                    rotation: [rotation.x, rotation.y, rotation.z],
+                    scale: [item.mesh.scale.x, item.mesh.scale.y, item.mesh.scale.z],
+                    size,
+                    ...(radialSegments ? { radialSegments } : {}),
+                    color: item.properties.Color || `#${material.color.getHexString()}`,
+                    opacity: Number.isFinite(item.properties.Opacity) ? item.properties.Opacity : 1
+                }];
+            });
+            if (!parts.length) throw new Error('Assign at least one supported scene part to the R6 body.');
+            return parts;
+        }
+        function saveNamedAvatarAnimation() {
+            const name = document.getElementById('avatar-animation-name').value.trim().slice(0, 32);
+            const code = document.getElementById('avatar-animation-code').value.trim();
+            if (!name) return showToast('Enter an animation name before saving.', 3500);
+            try {
+                const animation = parseAvatarKeyframeCode(code);
+                if (name.toLowerCase() === 'walk') {
+                    projectAvatarAnimation = code;
+                    projectAvatarEmotes = projectAvatarEmotes.filter(emote => emote.name.toLowerCase() !== 'walk');
+                } else {
+                    const existing = projectAvatarEmotes.findIndex(emote => emote.name.toLowerCase() === name.toLowerCase());
+                    const emote = { name, code };
+                    if (existing < 0) projectAvatarEmotes.push(emote);
+                    else projectAvatarEmotes[existing] = emote;
+                }
+                window.AKFs.keyframe = animation;
+                if (currentProjectAvatarProfile) {
+                    currentProjectAvatarProfile = {
+                        ...currentProjectAvatarProfile,
+                        animations: name.toLowerCase() === 'walk' ? animation : currentProjectAvatarProfile.animations,
+                        walkAnimation: name.toLowerCase() === 'walk' ? animation : currentProjectAvatarProfile.walkAnimation,
+                        emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                    };
+                    localStorage.setItem('myscript2_avatar', JSON.stringify(currentProjectAvatarProfile));
+                }
+                scheduleAutoSave();
+                document.getElementById('avatar-editor-status').textContent = `${name === 'Walk' ? 'Walking animation' : `Emote "${name}"`} saved.`;
+                showToast(`${name} animation saved.`);
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = error.message;
+                showToast(`Animation could not be saved: ${error.message}`, 4000);
+            }
+        }
+        function saveAvatarFromScene() {
+            try {
+                const assignments = getAvatarEditorAssignments();
+                const parts = collectAvatarParts(assignments);
+                const code = document.getElementById('avatar-animation-code').value.trim();
+                const animations = code ? parseAvatarKeyframeCode(code) : {};
+                const profile = {
+                    version: 1,
+                    rig: 'R6',
+                    parts,
+                    animations,
+                    walkAnimation: animations,
+                    emotes: parseSavedAvatarEmotes(projectAvatarEmotes)
+                };
+                const bodyPart = parts.find(p => p.bodyPart === 'BD');
+                const headPart = parts.find(p => p.bodyPart === 'HD');
+                const legPart = parts.find(p => p.bodyPart === 'LL') || parts.find(p => p.bodyPart === 'RL');
+                const configPayload = {
+                    shirtColor: bodyPart ? bodyPart.color : '#4b7bec',
+                    skinColor: headPart ? headPart.color : '#f4c29f',
+                    pantsColor: legPart ? legPart.color : '#2d3a4b',
+                    profile
+                };
+                projectAvatarAssignments = { ...assignments };
+                projectAvatarAnimation = code;
+                currentProjectAvatarProfile = profile;
+                window.AKFs.keyframe = animations;
+                localStorage.setItem('myscript2_avatar', JSON.stringify(profile));
+                localStorage.setItem('mycode_avatar_config', JSON.stringify(configPayload));
+                window.dispatchEvent(new Event('mycode:avatarUpdated'));
+                scheduleAutoSave();
+                setAvatarStatus(`Saved avatar with ${parts.length} part${parts.length === 1 ? '' : 's'}.`);
+            } catch (error) {
+                setAvatarStatus(error.message || 'Failed to save avatar.', true);
+            }
+        }
+        function loadSceneFromData(data) {
+            const savedItems = Array.isArray(data?.items)
+                ? data.items
+                : Array.isArray(data?.scene?.items)
+                    ? data.scene.items
+                    : null;
+            if (!savedItems) throw new Error('Project file must contain an items array.');
+            Object.keys(itemsInScene).forEach(name => {
+                if (name === 'Workspace') return;
+                const item = itemsInScene[name];
+                if (item.mesh) scene.remove(item.mesh);
+                if (item.body && world.bodies.includes(item.body)) world.removeBody(item.body);
+                itemsInExplorer[name]?.element?.remove();
+                delete itemsInExplorer[name];
+                delete itemsInScene[name];
+                delete items[name];
+            });
+            selectedInstanceName = null;
+            updatePropertiesPanel(null);
+            savedItems.forEach(savedItem => createSceneItem(savedItem.type, savedItem.properties));
+            editorTabs.length = 0;
+            activeScriptTabId = null;
+            editorTabIdCounter = 0;
+            if (Array.isArray(data.scripts || data.scene?.scripts)) {
+                (data.scripts || data.scene.scripts).forEach(savedScript => {
+                    editorTabs.push({
+                        id: `script-tab-${++editorTabIdCounter}`,
+                        fileName: savedScript.fileName || 'Script.js',
+                        content: savedScript.content || ''
+                    });
+                });
+            }
+            renderEditorTabs();
+            if (editorTabs.length) {
+                activeScriptTabId = editorTabs[0].id;
+                document.getElementById('script-textarea').value = editorTabs[0].content;
+            } else {
+                document.getElementById('script-textarea').value = '';
+            }
+            const guiHtml = data.guiHtml ?? data.scene?.guiHtml;
+            if (typeof guiHtml === 'string') {
+                document.getElementById('gui-html-editor').value = guiHtml;
+                document.getElementById('gui-enabled-toggle').checked = (data.guiEnabled ?? data.scene?.guiEnabled) !== false;
+            }
+            projectName = data.name || projectName;
+            document.getElementById('project-name-label').textContent = projectName;
+            scheduleAutoSave();
+        }
+        function importObjToScene(objData) {
+            console.log('OBJ data received:', objData);
+        }
+        function openScriptInEditor(scriptContent, fileName, tabId = activeScriptTabId) {
+            const editor = document.getElementById('script-textarea');
+            const editorContainer = document.getElementById('editor-container');
+            editor.value = scriptContent || '';
+            editorContainer.style.display = 'flex';
+            activeScriptTabId = tabId;
+            const currentTab = editorTabs.find(tab => tab.id === tabId);
+            if (currentTab) {
+                currentTab.fileName = fileName;
+                currentTab.content = scriptContent || '';
+            }
+            renderEditorTabs();
+        }
+        function switchRibbonTab(tabId, buttonElement) {
+            document.querySelectorAll('.ribbon-tab').forEach(tab => tab.classList.remove('active'));
+            buttonElement.classList.add('active');
+            document.querySelectorAll('.ribbon-toolbar').forEach(toolbar => toolbar.classList.remove('active-view'));
+            document.getElementById(tabId).classList.add('active-view');
+        }
+        function resetCamera() {
+            camera.position.set(0, 10, 20);
+            camera.lookAt(0, 0, 0);
+            orbitControls.target.set(0, 0, 0);
+            orbitControls.update();
+            showToast('Camera reset');
+        }
+        function getPlayableAvatarProfile() {
+            try {
+                const profile = currentProjectAvatarProfile || JSON.parse(localStorage.getItem('myscript2_avatar') || 'null');
+                const valid = profile?.version === 1
+                    && Array.isArray(profile.parts)
+                    && profile.parts.length > 0
+                    && profile.parts.length <= 20;
+                return valid ? profile : null;
+            } catch (error) {
+                console.warn('Saved avatar could not be loaded:', error);
+                return null;
+            }
+        }
+        function preparePlayableCharacter(spawn) {
+            if (!playerRuntime) {
+                playerBody = new CANNON.Body({ mass: 12, fixedRotation: true, material: playerMaterial });
+                playerBody.addShape(new CANNON.Box(new CANNON.Vec3(0.5, 1.5, 0.5)));
+                playerBody.linearDamping = 0.05;
+                playerMesh = window.MyCodeCharacter
+                    ? window.MyCodeCharacter.buildAvatarMesh()
+                    : new THREE.Mesh(new THREE.BoxGeometry(1, 3, 1), new THREE.MeshStandardMaterial({ color: 0x222222 }));
+                const avatar = getPlayableAvatarProfile();
+                if (avatar) {
+                    playerBody.shapes = [];
+                    playerBody.shapeOffsets = [];
+                    playerBody.shapeOrientations = [];
+                    playerMesh.material.visible = false;
+                    for (const part of avatar.parts) {
+                        const geometry = part.shape === 'cylinder'
+                            ? new THREE.CylinderGeometry(...part.size, part.radialSegments || 8)
+                            : new THREE.BoxGeometry(...part.size);
+                        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({
+                            color: part.color,
+                            transparent: Number.isFinite(part.opacity) && part.opacity < 1,
+                            opacity: Number.isFinite(part.opacity) ? part.opacity : 1
+                        }));
+                        mesh.position.set(...part.position);
+                        mesh.rotation.set(...part.rotation);
+                        mesh.scale.set(...part.scale);
+                        mesh.userData.bodyPart = part.bodyPart;
+                        playerMesh.add(mesh);
+                        playerBody.addShape(
+                            new CANNON.Box(new CANNON.Vec3(part.size[0] / 2, part.size[1] / 2, part.size[2] / 2)),
+                            new CANNON.Vec3(...part.position)
+                        );
+                    }
+                }
+                playerAvatarAnimator = avatar ? window.MyCodeCharacter?.createAvatarAnimator(playerMesh, avatar) || null : null;
+                playerRuntime = window.MyCodeCharacter?.createCharacterRuntime({
+                    scene, camera, world, body: playerBody, mesh: playerMesh,
+                    spawnPosition: spawn, getYaw: () => playerYaw, domElement: renderer.domElement
+                }) || null;
+                if (!playerRuntime) {
+                    scene.add(playerMesh);
+                    playerMesh.position.set(spawn.x, spawn.y, spawn.z);
+                }
+            }
+            playerBody.position.set(spawn.x, spawn.y, spawn.z);
+            playerBody.velocity.set(0, 0, 0);
+            playerBody.angularVelocity.set(0, 0, 0);
+            playerBody.quaternion.setFromEuler(0, playerYaw, 0);
+            playerBody.wakeUp();
+            playerMesh.visible = true;
+            if (playerRuntime?.hud?.hud) playerRuntime.hud.hud.style.display = 'grid';
+            if (!world.bodies.includes(playerBody)) world.addBody(playerBody);
+        }
+        function startPlayableCharacter() {
+            const spawnMarker = Object.values(itemsInScene).find(item => item?.type === 'Spawn' && item.mesh);
+            const position = spawnMarker?.mesh.position || new THREE.Vector3(20, 3, 0);
+            playerYaw = spawnMarker?.mesh.rotation.y || 0;
+            preparePlayableCharacter({ x: position.x, y: position.y + 1.5, z: position.z });
+            renderer.domElement.focus();
+        }
+        function stopPlayableCharacter() {
+            if (!playerBody || !playerMesh) return;
+            if (world.bodies.includes(playerBody)) world.removeBody(playerBody);
+            playerMesh.visible = false;
+            if (playerRuntime?.hud?.hud) playerRuntime.hud.hud.style.display = 'none';
+            Object.keys(playerKeys).forEach(key => { playerKeys[key] = false; });
+        }
+        function isPlayableCharacterGrounded() {
+            if (!playerBody) return false;
+            const from = new CANNON.Vec3(playerBody.position.x, playerBody.position.y - 1.45, playerBody.position.z);
+            const to = new CANNON.Vec3(playerBody.position.x, playerBody.position.y - 1.8, playerBody.position.z);
+            let grounded = false;
+            world.raycastAll(from, to, { skipBackfaces: true }, result => {
+                if (result.body !== playerBody && result.hitNormalWorld.y > 0.5) grounded = true;
+            });
+            return grounded;
+        }
+        function updatePlayableCharacter(delta) {
+            if (!playerBody || !playerRuntime) return;
+            const moving = playerKeys.w || playerKeys.s;
+            playerRuntime.updateStamina(delta, playerKeys.shift && moving);
+            if (playerKeys.a) playerYaw += 2.4 * delta;
+            if (playerKeys.d) playerYaw -= 2.4 * delta;
+            const grounded = isPlayableCharacterGrounded();
+            const movementForce = (grounded ? 28 : 12) * playerRuntime.speedMultiplier;
+            const forwardX = Math.sin(playerYaw);
+            const forwardZ = Math.cos(playerYaw);
+            if (playerKeys.w) {
+                playerBody.velocity.x += forwardX * movementForce * delta;
+                playerBody.velocity.z += forwardZ * movementForce * delta;
+            }
+            if (playerKeys.s) {
+                playerBody.velocity.x -= forwardX * movementForce * delta;
+                playerBody.velocity.z -= forwardZ * movementForce * delta;
+            }
+            playerBody.quaternion.setFromEuler(0, playerYaw, 0);
+            playerMesh.rotation.y = playerYaw;
+            if (playerKeys.spacePressed || (grounded && playerKeys.space)) {
+                playerBody.velocity.y = 15;
+                playerKeys.hasJumped = true;
+                playerKeys.spacePressed = false;
+            }
+            if (playerKeys.space && playerKeys.hasJumped) {
+                playerBody.velocity.y = Math.max(playerBody.velocity.y, 8);
+            }
+            if (grounded) playerKeys.hasJumped = false;
+            playerAvatarAnimator?.update(delta, grounded && moving && Math.hypot(playerBody.velocity.x, playerBody.velocity.z) > 0.2);
+            playerRuntime.update();
+        }
+        function capturePlaySnapshot() {
+            playSnapshot = Object.keys(itemsInScene)
+                .filter(name => itemsInScene[name] && itemsInScene[name].mesh)
+                .map(name => {
+                    const item = itemsInScene[name];
+                    const mesh = item.mesh;
+                    const body = item.body;
+                    return {
+                        name, item,
+                        position: mesh.position.clone(),
+                        rotation: mesh.rotation.clone(),
+                        scale: mesh.scale.clone(),
+                        quaternion: body ? body.quaternion.clone() : new CANNON.Quaternion(),
+                        velocity: body ? body.velocity.clone() : new CANNON.Vec3(0, 0, 0),
+                        angularVelocity: body ? body.angularVelocity.clone() : new CANNON.Vec3(0, 0, 0),
+                        bodyMass: body ? body.mass : 0,
+                        visible: mesh.visible
+                    };
+                });
+        }
+        function resetSceneToPlaySnapshot() {
+            playSnapshot.forEach(entry => {
+                const { item, position, rotation, scale, quaternion, velocity, angularVelocity, visible } = entry;
+                const mesh = item.mesh;
+                if (!mesh) return;
+                mesh.position.copy(position);
+                mesh.rotation.copy(rotation);
+                mesh.scale.copy(scale);
+                mesh.visible = visible;
+                if (item.body) {
+                    item.body.position.copy(position);
+                    item.body.quaternion.copy(quaternion);
+                    item.body.velocity.copy(velocity);
+                    item.body.angularVelocity.copy(angularVelocity);
+                    item.body.mass = entry.bodyMass;
+                    item.body.updateMassProperties();
+                    item.body.aabbNeedsUpdate = true;
+                    item.body.sleepState = 0;
+                }
+                if (item.properties) {
+                    item.properties.Position = { X: position.x, Y: position.y, Z: position.z };
+                    item.properties.Rotation = { X: rotation.x, Y: rotation.y, Z: rotation.z };
+                    item.properties.Enabled = visible;
+                }
+            });
+            updatePropertiesPanel(getSelectedItem());
+        }
+        function togglePlayMode() {
+            if (!currentPlayMode) {
+                clearTimeout(autoSaveTimer);
+                saveProject();
+            }
+            currentPlayMode = !currentPlayMode;
+            document.body.classList.toggle('simulation-running', currentPlayMode);
+            const playButton = document.getElementById('btn-play');
+            if (currentPlayMode) {
+                document.getElementById('workspace-status').textContent = 'Running · Play Test';
+                capturePlaySnapshot();
+                switchStudioMode('sim');
+                playCameraSnapshot = { position: camera.position.clone(), quaternion: camera.quaternion.clone(), target: orbitControls.target.clone() };
+                orbitControls.enabled = false;
+                if (transformControls) { transformControls.detach(); transformControls.visible = false; }
+                startPlayableCharacter();
+                playButton.textContent = '⏸ Stop';
+                playButton.classList.add('active-play');
+                playButton.style.backgroundColor = 'var(--danger-red)';
+                showToast('Play mode activated');
+            } else {
+                document.getElementById('workspace-status').textContent = 'Editing · 3D View';
+                resetSceneToPlaySnapshot();
+                stopPlayableCharacter();
+                orbitControls.enabled = true;
+                if (playCameraSnapshot) {
+                    camera.position.copy(playCameraSnapshot.position);
+                    camera.quaternion.copy(playCameraSnapshot.quaternion);
+                    orbitControls.target.copy(playCameraSnapshot.target);
+                    orbitControls.update();
+                    playCameraSnapshot = null;
+                }
+                if (transformControls && selectedInstanceName && itemsInScene[selectedInstanceName]?.mesh) {
+                    transformControls.attach(itemsInScene[selectedInstanceName].mesh);
+                    transformControls.visible = true;
+                    transformControls.setMode(activeGizmoMode === 'rotate' ? 'rotate' : activeGizmoMode === 'scale' ? 'scale' : 'translate');
+                }
+                playButton.textContent = '▶ Play';
+                playButton.classList.remove('active-play');
+                playButton.style.backgroundColor = '';
+                showToast('Play mode stopped');
+            }
+        }
+        function setActiveGizmoMode(mode) {
+            activeGizmoMode = mode;
+            document.querySelectorAll('.studio-btn').forEach(btn => {
+                const matches = btn.onclick && btn.onclick.toString().includes('setActiveGizmoMode');
+                if (matches) btn.classList.toggle('active-tool', btn.onclick.toString().includes(`'${mode}'`));
+            });
+            if (transformControls) transformControls.setMode(mode === 'rotate' ? 'rotate' : mode === 'scale' ? 'scale' : 'translate');
+            showToast(`Gizmo: ${mode}`);
+        }
+        function selectGizmoTool(mode, button) {
+            document.querySelectorAll('#viewport-tools .studio-btn').forEach(tool => tool.classList.remove('active-tool'));
+            button.classList.add('active-tool');
+            if (mode === 'select') {
+                if (transformControls) transformControls.detach();
+                return;
+            }
+            setActiveGizmoMode(mode);
+        }
+        function toggleViewportHelper(helper) {
+            const target = helper === 'grid' ? grid : helper === 'axes' ? axesHelper : null;
+            if (!target) return;
+            target.visible = !target.visible;
+            showToast(`${helper === 'grid' ? 'Grid' : 'Axes'} ${target.visible ? 'shown' : 'hidden'}`);
+        }
+        function runSimulation() { if (!currentPlayMode) togglePlayMode(); }
+        function stopSimulation() { if (currentPlayMode) togglePlayMode(); }
+        function createItemGeometry(type, size) {
+            if (type === 'Box') return new THREE.BoxGeometry(1, 1, 1);
+            if (type === 'Sphere') return new THREE.SphereGeometry(0.5, 24, 16);
+            if (type === 'Cylinder' || type === 'Character' || type === 'Spawn') return new THREE.CylinderGeometry(0.5, 0.5, 1, type === 'Spawn' ? 8 : 16);
+            if (type === 'Cone') return new THREE.ConeGeometry(0.5, 1, 16);
+            return new THREE.BoxGeometry(size.X, size.Y, size.Z);
+        }
+        function createUniqueSceneItemName(type) {
+            let name;
+            do { sceneItemIdCounter += 1; name = `${type}_${Date.now()}_${sceneItemIdCounter}`; } while (itemsInScene[name]);
+            return name;
+        }
+        function updateBodyShape(item) {
+            if (!item.body) return;
+            const size = item.properties.Size;
+            item.body.shapes = [];
+            item.body.shapeOffsets = [];
+            item.body.shapeOrientations = [];
+            item.body.addShape(new CANNON.Box(new CANNON.Vec3(Math.max(0.01, size.X / 2), Math.max(0.01, size.Y / 2), Math.max(0.01, size.Z / 2))));
+            item.body.updateMassProperties();
+            item.body.updateBoundingRadius();
+            item.body.aabbNeedsUpdate = true;
+        }
+        function syncItemProperties(item) {
+            const { mesh, body, properties } = item;
+            if (!mesh || !properties) return;
+            properties.Position = { X: mesh.position.x, Y: mesh.position.y, Z: mesh.position.z };
+            properties.Rotation = { X: mesh.rotation.x, Y: mesh.rotation.y, Z: mesh.rotation.z };
+            if (body && body.mass > 0) {
+                body.position.copy(mesh.position);
+                body.quaternion.setFromEuler(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+            }
+        }
+        function applyItemProperties(item, rebuildGeometry = false) {
+            const { mesh, body, properties } = item;
+            if (!mesh || !properties) return;
+            mesh.position.set(properties.Position.X, properties.Position.Y, properties.Position.Z);
+            mesh.rotation.set(properties.Rotation.X, properties.Rotation.Y, properties.Rotation.Z);
+            mesh.visible = properties.Enabled !== false;
+            mesh.scale.set(properties.Size.X, properties.Size.Y, properties.Size.Z);
+            const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            materials.forEach(material => {
+                if (!material) return;
+                material.color?.set(properties.Color || '#8B4513');
+                material.opacity = Number.isFinite(properties.Opacity) ? properties.Opacity : 1;
+                material.transparent = properties.Transparent === true || material.opacity < 1;
+                material.needsUpdate = true;
+            });
+            if (rebuildGeometry) {
+                mesh.geometry.dispose();
+                mesh.geometry = createItemGeometry(item.type, properties.Size);
+                if (mesh.userData.selectionOutline) {
+                    mesh.userData.selectionOutline.geometry.dispose();
+                    mesh.userData.selectionOutline.geometry = new THREE.EdgesGeometry(mesh.geometry);
+                }
+            }
+            if (body) {
+                body.position.copy(mesh.position);
+                body.quaternion.setFromEuler(mesh.rotation.x, mesh.rotation.y, mesh.rotation.z);
+                body.mass = Math.max(0, Number(properties.Mass) || 0);
+                body.material = body.mass > 0 ? objectMaterial : groundMaterial;
+                body.updateMassProperties();
+                body.aabbNeedsUpdate = true;
+                body.wakeUp();
+                updateBodyShape(item);
+            }
+            scheduleAutoSave();
+        }
+        function createSceneItem(type, savedProperties = null) {
+            const normalizedType = type === 'Block' ? 'Box' : type === 'CharPart' ? 'Spawn' : type;
+            if (!['Box', 'Sphere', 'Cylinder', 'Cone', 'Character', 'Spawn'].includes(normalizedType)) {
+                throw new Error(`Unsupported scene object type: ${type}`);
+            }
+            const defaults = {
+                Name: createUniqueSceneItemName(normalizedType),
+                Position: { X: 0, Y: 5, Z: 0 },
+                Rotation: { X: 0, Y: 0, Z: 0 },
+                Size: normalizedType === 'Character' ? { X: 1, Y: 1.8, Z: 1 } : normalizedType === 'Spawn' ? { X: 1, Y: 1.6, Z: 1 } : { X: 1, Y: 1, Z: 1 },
+                Mass: normalizedType === 'Box' || ['Sphere', 'Cylinder', 'Cone'].includes(normalizedType) ? 1 : 0,
+                Friction: defualtFriction,
+                Color: normalizedType === 'Character' ? '#4da3ff' : normalizedType === 'Spawn' ? '#64b5f6' : '#8B4513',
+                Opacity: 1,
+                Transparent: false,
+                Enabled: true
+            };
+            const properties = {
+                ...defaults,
+                ...(savedProperties || {}),
+                Position: { ...defaults.Position, ...(savedProperties?.Position || {}) },
+                Rotation: { ...defaults.Rotation, ...(savedProperties?.Rotation || {}) },
+                Size: { ...defaults.Size, ...(savedProperties?.Size || {}) }
+            };
+            const itemType = normalizedType === 'Box' ? 'Block' : normalizedType;
+            const mesh = new THREE.Mesh(createItemGeometry(normalizedType, properties.Size), new THREE.MeshStandardMaterial({ color: properties.Color }));
+            mesh.userData.instanceName = properties.Name;
+            mesh.userData.itemType = itemType;
+            const bodyMass = Math.max(0, Number(properties.Mass) || 0);
+            const body = new CANNON.Body({ mass: bodyMass, material: bodyMass > 0 ? objectMaterial : groundMaterial });
+            body.linearDamping = 0.1;
+            body.angularDamping = 0.2;
+            const item = { type: itemType, mesh, body, properties };
+            applyItemProperties(item);
+            updateBodyShape(item);
+            scene.add(mesh);
+            world.addBody(body);
+            itemsInScene[properties.Name] = item;
+            items[properties.Name] = item;
+            addInstanceToExplorer(properties.Name, itemType, item);
+            return item;
+        }
+        function addPrimitive(type) {
+            if (currentPlayMode) return;
+            const item = createSceneItem(type);
+            selectedInstanceName = item.properties.Name;
+            selectInstanceInExplorer(selectedInstanceName);
+            scheduleAutoSave();
+            showToast(`${item.type} added to scene`);
+        }
+        function duplicateSelected() {
+            if (!selectedInstanceName || !itemsInScene[selectedInstanceName]) return showToast('Select an item to duplicate', 2000);
+            const source = itemsInScene[selectedInstanceName];
+            const properties = JSON.parse(JSON.stringify(source.properties));
+            properties.Name = `${source.type || 'Item'}_${Date.now()}`;
+            properties.Position.X += 1.5;
+            properties.Position.Y += 0.5;
+            properties.Position.Z += 1.5;
+            const clonedItem = createSceneItem(source.type, properties);
+            selectedInstanceName = clonedItem.properties.Name;
+            selectInstanceInExplorer(selectedInstanceName);
+            scheduleAutoSave();
+            showToast(`Duplicated ${selectedInstanceName}`);
+        }
+        function addNewScriptInstance(fileName = 'NewScript.js', scriptText = '// Start coding here\n') {
+            const tabId = `script-tab-${++editorTabIdCounter}`;
+            editorTabs.push({ id: tabId, fileName, content: scriptText });
+            activeScriptTabId = tabId;
+            renderEditorTabs();
+            openScriptInEditor(scriptText, fileName, tabId);
+            scheduleAutoSave();
+            showToast(`Opened ${fileName}`);
+        }
+        function renderEditorTabs() {
+            const tabBar = document.getElementById('editor-tabs-bar');
+            tabBar.innerHTML = '';
+            editorTabs.forEach(tab => {
+                const button = document.createElement('div');
+                button.className = 'editor-tab' + (tab.id === activeScriptTabId ? ' active' : '');
+                button.textContent = tab.fileName;
+                button.onclick = () => { activeScriptTabId = tab.id; renderEditorTabs(); openScriptInEditor(tab.content, tab.fileName, tab.id); };
+                const close = document.createElement('span');
+                close.className = 'close-tab';
+                close.textContent = '×';
+                close.onclick = (event) => {
+                    event.stopPropagation();
+                    const index = editorTabs.findIndex(t => t.id === tab.id);
+                    if (index >= 0) {
+                        editorTabs.splice(index, 1);
+                        if (editorTabs.length === 0) {
+                            document.getElementById('editor-container').style.display = 'none';
+                            activeScriptTabId = null;
+                            document.getElementById('script-textarea').value = '';
+                        } else {
+                            activeScriptTabId = editorTabs[0].id;
+                            renderEditorTabs();
+                            openScriptInEditor(editorTabs[0].content, editorTabs[0].fileName, editorTabs[0].id);
+                        }
+                    }
+                };
+                button.appendChild(close);
+                tabBar.appendChild(button);
+            });
+        }
+        function handleEditorKeys(event) {
+            const editor = document.getElementById('script-textarea');
+            if (event.key === 'Tab') {
+                event.preventDefault();
+                editor.setRangeText('    ', editor.selectionStart, editor.selectionEnd, 'end');
+                return;
+            }
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+                event.preventDefault();
+                exportDataMatrix();
+            }
+        }
+        function handleEditorInput(event) {
+            const currentTab = editorTabs.find(tab => tab.id === activeScriptTabId);
+            if (currentTab) { currentTab.content = event.target.value; scheduleAutoSave(); }
+        }
+        document.addEventListener('keydown', (event) => {
+            if (event.target && (event.target.tagName === 'INPUT' || event.target.tagName === 'TEXTAREA')) {
+                if (event.target.id === 'console-input' && (event.key === 'Enter' || event.key === 'NumpadEnter')) runConsoleCommand();
+                return;
+            }
+            if (currentPlayMode) {
+                if (event.code === 'Escape') { togglePlayMode(); return; }
+                const key = event.key.toLowerCase();
+                if (['w', 'a', 's', 'd', 'shift'].includes(key)) { playerKeys[key] = true; event.preventDefault(); }
+                else if (event.code === 'Space') { if (!event.repeat) playerKeys.spacePressed = true; playerKeys.space = true; event.preventDefault(); }
+                return;
+            }
+            if (!selectedInstanceName || !itemsInScene[selectedInstanceName]) return;
+            const selectedItem = itemsInScene[selectedInstanceName];
+            const amount = 0.25;
+            let moved = false;
+            if (event.key === 'ArrowUp' || event.key === 'w') { selectedItem.mesh.position.z -= amount; moved = true; }
+            else if (event.key === 'ArrowDown' || event.key === 's') { selectedItem.mesh.position.z += amount; moved = true; }
+            else if (event.key === 'ArrowLeft' || event.key === 'a') { selectedItem.mesh.position.x -= amount; moved = true; }
+            else if (event.key === 'ArrowRight' || event.key === 'd') { selectedItem.mesh.position.x += amount; moved = true; }
+            if (moved && selectedItem.body) selectedItem.body.position.copy(selectedItem.mesh.position);
+            if (selectedItem.properties && selectedItem.properties.Position) {
+                selectedItem.properties.Position = { X: selectedItem.mesh.position.x, Y: selectedItem.mesh.position.y, Z: selectedItem.mesh.position.z };
+                updatePropertiesPanel(selectedItem);
+            }
+        });
+        document.addEventListener('keyup', event => {
+            const key = event.key.toLowerCase();
+            if (key in playerKeys) playerKeys[key] = false;
+            if (event.code === 'Space') { playerKeys.space = false; playerKeys.hasJumped = false; }
+        });
+        window.addEventListener('blur', () => { Object.keys(playerKeys).forEach(key => { playerKeys[key] = false; }); });
+        function deleteSelected() {
+            const selectedItem = selectedInstanceName ? itemsInScene[selectedInstanceName] : null;
+            if (!selectedItem) return showToast('No item selected to delete', 2000);
+            const selectedName = selectedInstanceName;
+            if (selectedItem.mesh) scene.remove(selectedItem.mesh);
+            if (selectedItem.body) world.removeBody(selectedItem.body);
+            delete itemsInScene[selectedName];
+            delete items[selectedName];
+            itemsInExplorer[selectedName]?.element?.remove();
+            delete itemsInExplorer[selectedName];
+            selectedInstanceName = null;
+            if (transformControls) { transformControls.detach(); transformControls.visible = false; }
+            updatePropertiesPanel(null);
+            scheduleAutoSave();
+            showToast(`Deleted ${selectedName}`);
+        }
+        function updatePropertiesPanel(selectedItem) {
+            const propertiesTable = document.getElementById('properties-table');
+            propertiesTable.innerHTML = '';
+            if (!selectedItem || !selectedItem.properties) {
+                propertiesTable.innerHTML = '<tr><td colspan="2" style="padding:8px;color:#aaa;">No item selected</td></tr>';
+                return;
+            }
+            for (const prop in selectedItem.properties) {
+                const row = document.createElement('tr');
+                const nameCell = document.createElement('td');
+                nameCell.textContent = prop;
+                const valueCell = document.createElement('td');
+                const value = selectedItem.properties[prop];
+                if (value && typeof value === 'object' && 'X' in value && 'Y' in value && 'Z' in value) {
+                    const vectorWrap = document.createElement('div');
+                    vectorWrap.className = 'vector3-row';
+                    ['X', 'Y', 'Z'].forEach(axis => {
+                        const input = document.createElement('input');
+                        input.type = 'number';
+                        input.step = '0.1';
+                        input.value = value[axis];
+                        input.onchange = (e) => {
+                            const nextValue = Number(e.target.value);
+                            if (!Number.isFinite(nextValue)) { e.target.value = selectedItem.properties[prop][axis]; return; }
+                            selectedItem.properties[prop][axis] = nextValue;
+                            if (prop === 'Position' || prop === 'Rotation' || prop === 'Size') applyItemProperties(selectedItem, prop === 'Size');
+                            else scheduleAutoSave();
+                            showToast(`Property ${prop}.${axis} updated`);
+                        };
+                        vectorWrap.appendChild(input);
+                    });
+                    valueCell.appendChild(vectorWrap);
+                } else if (typeof value === 'boolean') {
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.checked = value;
+                    input.onchange = (e) => {
+                        selectedItem.properties[prop] = e.target.checked;
+                        if (prop === 'Enabled' && selectedItem.mesh) selectedItem.mesh.visible = e.target.checked;
+                        if (prop === 'Transparent') applyItemProperties(selectedItem);
+                        scheduleAutoSave();
+                        showToast(`Property ${prop} updated`);
+                    };
+                    valueCell.appendChild(input);
+                } else {
+                    const input = document.createElement('input');
+                    if (typeof value === 'number') {
+                        input.type = 'number';
+                        input.step = prop === 'Opacity' ? '0.05' : 'any';
+                        if (prop === 'Opacity') { input.min = '0'; input.max = '1'; }
+                    }
+                    input.value = value;
+                    input.onchange = (e) => {
+                        const nextValue = e.target.value;
+                        const normalizedValue = Number.isFinite(Number(nextValue)) && nextValue !== '' ? Number(nextValue) : nextValue;
+                        if (input.type === 'number' && !Number.isFinite(Number(nextValue))) { e.target.value = selectedItem.properties[prop]; return; }
+                        if (prop === 'Opacity' && (normalizedValue < 0 || normalizedValue > 1)) { e.target.value = selectedItem.properties[prop]; return; }
+                        if (prop === 'Name' && typeof normalizedValue === 'string' && normalizedValue.trim()) {
+                            const oldName = selectedItem.properties[prop];
+                            const newName = normalizedValue.trim();
+                            if (oldName !== newName) {
+                                const oldExplorer = itemsInExplorer[oldName];
+                                if (oldExplorer && oldExplorer.element) oldExplorer.element.textContent = newName;
+                                delete itemsInExplorer[oldName];
+                                if (items[oldName]) { items[newName] = items[oldName]; delete items[oldName]; }
+                                delete itemsInScene[oldName];
+                                itemsInScene[newName] = selectedItem;
+                                selectedItem.properties[prop] = newName;
+                                selectedInstanceName = newName;
+                                if (oldExplorer) itemsInExplorer[newName] = oldExplorer;
+                                selectInstanceInExplorer(newName);
+                                scheduleAutoSave();
+                                return;
+                            }
+                        }
+                        selectedItem.properties[prop] = normalizedValue;
+                        if (prop === 'Color' && selectedItem.mesh && selectedItem.mesh.material?.color) selectedItem.mesh.material.color.set(nextValue);
+                        if (prop === 'Opacity' || prop === 'Transparent' || prop === 'Color' || prop === 'Mass') applyItemProperties(selectedItem);
+                        else scheduleAutoSave();
+                        showToast(`Property ${prop} updated`);
+                    };
+                    valueCell.appendChild(input);
+                }
+                row.appendChild(nameCell);
+                row.appendChild(valueCell);
+                propertiesTable.appendChild(row);
+            }
+        }
+        function selectInstanceInExplorer(instanceName) {
+            selectedInstanceName = instanceName;
+            document.querySelectorAll('.explorer-item').forEach(item => item.classList.remove('selected'));
+            const selectedItem = itemsInExplorer[instanceName];
+            if (selectedItem && selectedItem.element) selectedItem.element.classList.add('selected');
+            syncSelectionHighlight();
+            if (instanceName && itemsInScene[instanceName]) {
+                itemsInScene[instanceName].selected = true;
+                updatePropertiesPanel(itemsInScene[instanceName]);
+                if (transformControls && itemsInScene[instanceName].mesh) {
+                    transformControls.attach(itemsInScene[instanceName].mesh);
+                    transformControls.visible = true;
+                    transformControls.setMode(activeGizmoMode === 'rotate' ? 'rotate' : activeGizmoMode === 'scale' ? 'scale' : 'translate');
+                }
+            } else if (transformControls) {
+                transformControls.detach();
+                transformControls.visible = false;
+            }
+        }
+        function addInstanceToExplorer(instanceName, instanceType, item = null) {
+            const explorerTree = document.getElementById('explorer-tree');
+            const li = document.createElement('li');
+            li.className = 'explorer-item';
+            li.textContent = instanceName;
+            li.onclick = () => selectInstanceInExplorer(instanceName);
+            explorerTree.appendChild(li);
+            itemsInExplorer[instanceName] = { type: instanceType, element: li, item };
+        }
+        viewportHost.addEventListener('pointerdown', (event) => {
+            if (currentPlayMode || (transformControls && transformControls.object && selectedInstanceName)) return;
+            const target = event.target;
+            if (target !== renderer.domElement && target !== viewportHost) return;
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const sceneObjects = Object.values(itemsInScene).filter(item => item && item.mesh).map(item => item.mesh);
+            const intersections = raycaster.intersectObjects(sceneObjects, false);
+            if (intersections.length > 0) {
+                const hitMesh = intersections[0].object;
+                const matchingName = Object.keys(itemsInScene).find(name => itemsInScene[name]?.mesh === hitMesh);
+                if (matchingName) { selectInstanceInExplorer(matchingName); return; }
+            }
+            selectedInstanceName = null;
+            if (transformControls) { transformControls.detach(); transformControls.visible = false; }
+            updatePropertiesPanel(null);
+        });
+
+        document.querySelectorAll('.panel-tab').forEach(tab => tab.addEventListener('click', () => setRightPanelTab(tab.dataset.panel)));
+        document.getElementById('toolbox-search').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            document.querySelectorAll('[data-toolbox-name]').forEach(button => { button.hidden = !button.dataset.toolboxName.includes(query); });
+        });
+        document.getElementById('explorer-search').addEventListener('input', event => {
+            const query = event.target.value.trim().toLowerCase();
+            document.querySelectorAll('#explorer-tree .explorer-item').forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(query); });
+        });
+        document.getElementById('avatar-editor').addEventListener('click', event => { if (event.target.id === 'avatar-editor') closeAvatarEditor(); });
+        document.getElementById('avatar-animation-code').addEventListener('input', event => {
+            try {
+                const source = event.target.value.trim();
+                const animations = source ? parseAvatarKeyframeCode(source) : {};
+                window.AKFs.keyframe = animations;
+                document.getElementById('avatar-editor-status').textContent = `Animation syntax valid: ${Object.keys(animations).length} body part${Object.keys(animations).length === 1 ? '' : 's'}.`;
+            } catch (error) {
+                document.getElementById('avatar-editor-status').textContent = `Animation syntax: ${error.message}`;
+            }
+            scheduleAutoSave();
+        });
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && document.getElementById('avatar-editor').classList.contains('open')) closeAvatarEditor();
+        });
+        document.getElementById('console-input').addEventListener('keydown', (event) => {
+            if ((event.key === 'Enter' || event.key === 'NumpadEnter') && !event.shiftKey) { event.preventDefault(); runConsoleCommand(); }
+        });
+        document.getElementById('gui-html-editor').addEventListener('input', scheduleAutoSave);
+        document.getElementById('gui-enabled-toggle').addEventListener('change', scheduleAutoSave);
+
+        const originalConsole = {
+            log: console.log.bind(console),
+            warn: console.warn.bind(console),
+            error: console.error.bind(console),
+            info: console.info.bind(console)
+        };
+        console.log = (...args) => { originalConsole.log(...args); appendConsole('log', args.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' ')); };
+        console.warn = (...args) => { originalConsole.warn(...args); appendConsole('warn', args.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' ')); };
+        console.error = (...args) => { originalConsole.error(...args); appendConsole('error', args.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' ')); };
+        console.info = (...args) => { originalConsole.info(...args); appendConsole('info', args.map(v => typeof v === 'string' ? v : JSON.stringify(v)).join(' ')); };
+
+        function initScene() {
+            for (const itemName in itemsInScene) {
+                const item = itemsInScene[itemName];
+                if (item.type === 'Folder') console.log(`Creating folder: ${itemName}`);
+                else if (item.type === 'Block') console.log(`Creating Block: ${itemName} with properties`, item.properties);
+            }
+        }
+        function setupResizablePanels() {
+            document.querySelectorAll('.panel-resizer').forEach(resizer => {
+                const target = resizer.dataset.target ? document.getElementById(resizer.dataset.target) : null;
+                if (!target) return;
+                resizer.addEventListener('mousedown', (event) => {
+                    event.preventDefault();
+                    const startX = event.clientX;
+                    const startWidth = target.getBoundingClientRect().width;
+                    const onMove = (moveEvent) => {
+                        const delta = moveEvent.clientX - startX;
+                        const direction = resizer.dataset.resizeDirection === 'right' ? 1 : -1;
+                        target.style.width = `${Math.max(150, Math.min(420, startWidth + direction * delta))}px`;
+                    };
+                    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+                    window.addEventListener('mousemove', onMove);
+                    window.addEventListener('mouseup', onUp);
+                });
+            });
+        }
+
+        setupResizablePanels();
+        loadCurrentProject();
+        initScene();
+        refreshSourceCodeView();
+        appendConsole('info', 'Studio console ready.');
+        document.getElementById('project-name-label').addEventListener('click', () => {
+            if (currentPlayMode) return;
+            const nextName = window.prompt('Project name', projectName);
+            if (!nextName?.trim()) return;
+            projectName = nextName.trim().slice(0, 60);
+            document.getElementById('project-name-label').textContent = projectName;
+            scheduleAutoSave();
+        });
+        window.addEventListener('beforeunload', () => saveProject());
+</script>
+<script>
+    const autoUpdateForTesting = false;
+    if (autoUpdateForTesting) {
+        setInterval(() => window.location.reload(), 1000);
+    }
+</script>
 <script src="../assets/Scripts/player-presence.js" data-game="3d-maker"></script>
 <script>
     const playersWidget = document.getElementById('myscript2-presence');
