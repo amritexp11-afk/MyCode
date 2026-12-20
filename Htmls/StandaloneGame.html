@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Standalone Game | MyCode</title>
+  <style>
+    html, body, iframe { margin: 0; width: 100%; height: 100%; border: 0; display: block; background: #0f172a; }
+  </style>
+</head>
+<body>
+  <iframe
+    id="frame"
+    sandbox="allow-scripts allow-pointer-lock allow-forms"
+    allow="fullscreen"
+    allowfullscreen
+    referrerpolicy="no-referrer"
+  ></iframe>
+  <script>
+    (() => {
+      const WORKER_ORIGIN = "https://mycode.mycode-web.workers.dev";
+      const localHosts = ["localhost", "127.0.0.1", "0.0.0.0"];
+      const isLocalPythonServer = localHosts.includes(location.hostname) && location.port !== "8787";
+      const API_BASE = location.protocol === "file:" || isLocalPythonServer ? WORKER_ORIGIN : location.origin;
+      const gameId = new URLSearchParams(location.search).get("game") || "";
+      const frame = document.getElementById("frame");
+
+      if (!gameId) return;
+      fetch(`${API_BASE}/api/published-games/${encodeURIComponent(gameId)}`, { cache: "no-store" })
+        .then((r) => r.json())
+        .then((data) => {
+          const game = data.game;
+          if (!game) return;
+          const canViewSource = Boolean(game.allowSourceView && game.scene);
+          const safeMeta = JSON.stringify({ name: game.name || "Untitled", author: game.author || "creator", canViewSource }).replace(/</g, "\\u003c");
+          const safeScene = canViewSource ? JSON.stringify(game.scene).replace(/</g, "\\u003c") : "null";
+          frame.srcdoc = `<!doctype html><html><body style="margin:0;background:#0f172a;color:#e2e8f0;font-family:Segoe UI,sans-serif;padding:16px;"><h2 id="t"></h2><div id="a" style="color:#94a3b8;margin-bottom:12px;"></div><div id="s"></div><script>const m=${safeMeta},sc=${safeScene};document.getElementById("t").textContent=m.name;document.getElementById("a").textContent="by "+m.author;if(m.canViewSource&&sc){const p=document.createElement("pre");p.textContent=JSON.stringify(sc,null,2);document.getElementById("s").appendChild(p);}else{document.getElementById("s").textContent="Source code hidden by creator.";}<\/script></body></html>`;
+        })
+        .catch(() => {});
+    })();
+  </script>
+</body>
+</html>
